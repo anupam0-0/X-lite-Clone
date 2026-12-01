@@ -4,6 +4,7 @@ import { auth } from "@clerk/nextjs/server";
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { getDbUserId } from "./user.action";
+import { resolvePostImageUrls } from "@/lib/s3";
 
 export async function getProfileByUsername(username: string) {
   try {
@@ -48,6 +49,14 @@ export async function getUserPosts(userId: string) {
             name: true,
             username: true,
             image: true,
+            bio: true,
+            location: true,
+            _count: {
+              select: {
+                followers: true,
+                following: true,
+              },
+            },
           },
         },
         comments: {
@@ -82,7 +91,7 @@ export async function getUserPosts(userId: string) {
       },
     });
 
-    return posts;
+    return await resolvePostImageUrls(posts);
   } catch (error) {
     console.error("Error fetching user posts:", error);
     throw new Error("Failed to fetch user posts");
@@ -106,6 +115,14 @@ export async function getUserLikedPosts(userId: string) {
             name: true,
             username: true,
             image: true,
+            bio: true,
+            location: true,
+            _count: {
+              select: {
+                followers: true,
+                following: true,
+              },
+            },
           },
         },
         comments: {
@@ -140,7 +157,7 @@ export async function getUserLikedPosts(userId: string) {
       },
     });
 
-    return likedPosts;
+    return await resolvePostImageUrls(likedPosts);
   } catch (error) {
     console.error("Error fetching liked posts:", error);
     throw new Error("Failed to fetch liked posts");

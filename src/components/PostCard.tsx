@@ -7,46 +7,58 @@ import {
   toggleLike,
 } from "@/actions/post.action";
 import { SignInButton, useUser } from "@clerk/nextjs";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { Card, CardContent } from "./ui/card";
 import Link from "next/link";
 import { Avatar, AvatarImage } from "./ui/avatar";
-import { formatDistanceToNow } from "date-fns";
-// import { DeleteAlertDialog } from "./DeleteAlertDialog";
 import { Button } from "./ui/button";
 import {
   HeartIcon,
-  LogInIcon,
+  Loader2Icon,
   MessageCircleIcon,
-  SendIcon,
+  Trash2Icon,
 } from "lucide-react";
 import { Textarea } from "./ui/textarea";
+import { ImageLightbox } from "./ImageLightbox";
+import { AuthorHoverCard } from "./AuthorHoverCard";
+import { cn, formatCompactTime } from "@/lib/utils";
 
 type Posts = Awaited<ReturnType<typeof getPosts>>;
 type Post = Posts[number];
 
-function PostCard({ post, dbUserId }: { post: Post; dbUserId: string | null }) {
+function PostCard({
+  post,
+  dbUserId,
+  className,
+}: {
+  post: Post;
+  dbUserId: string | null;
+  className?: string;
+}) {
   const { user } = useUser();
   const [newComment, setNewComment] = useState("");
   const [isCommenting, setIsCommenting] = useState(false);
   const [isLiking, setIsLiking] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [hasLiked, setHasLiked] = useState(
     post.likes.some((like) => like.userId === dbUserId)
   );
-  const [optimisticLikes, setOptmisticLikes] = useState(post._count.likes);
+  const [optimisticLikes, setOptimisticLikes] = useState(post._count.likes);
   const [showComments, setShowComments] = useState(false);
+  const [isImageOpen, setIsImageOpen] = useState(false);
+  const thumbRef = useRef<HTMLImageElement>(null);
 
   const handleLike = async () => {
     if (isLiking) return;
+    const nextLiked = !hasLiked;
     try {
       setIsLiking(true);
-      setHasLiked((prev) => !prev);
-      setOptmisticLikes((prev) => prev + (hasLiked ? -1 : 1));
+      setHasLiked(nextLiked);
+      setOptimisticLikes((prev) => prev + (nextLiked ? 1 : -1));
       await toggleLike(post.id);
-    } catch (error) {
-      setOptmisticLikes(post._count.likes);
+    } catch {
+      setOptimisticLikes(post._count.likes);
       setHasLiked(post.likes.some((like) => like.userId === dbUserId));
     } finally {
       setIsLiking(false);
@@ -57,13 +69,13 @@ function PostCard({ post, dbUserId }: { post: Post; dbUserId: string | null }) {
     if (!newComment.trim() || isCommenting) return;
     try {
       setIsCommenting(true);
-      const result = await createComment(post.id, newComment);
+      const result = await createComment(post.id, newComment.trim());
       if (result?.success) {
-        toast.success("Comment posted successfully");
         setNewComment("");
+        toast.success("Reply posted");
       }
-    } catch (error) {
-      toast.error("Failed to add comment");
+    } catch {
+      toast.error("Failed to post reply");
     } finally {
       setIsCommenting(false);
     }
@@ -74,97 +86,169 @@ function PostCard({ post, dbUserId }: { post: Post; dbUserId: string | null }) {
     try {
       setIsDeleting(true);
       const result = await deletePost(post.id);
-      if (result.success) toast.success("Post deleted successfully");
-      else throw new Error(result.error);
-    } catch (error) {
+      if (result.success) {
+        toast.success("Post deleted");
+      } else {
+        throw new Error(result.error);
+      }
+    } catch {
       toast.error("Failed to delete post");
     } finally {
       setIsDeleting(false);
+      setConfirmDelete(false);
     }
   };
 
   return (
-    <Card className="overflow-hidden">
-      <CardContent className="p-4 sm:p-6">
-        <div className="space-y-4">
-          <div className="flex space-x-3 sm:space-x-4">
-            <Link href={`/profile/${post.author.username}`}>
-              <Avatar className="size-8 sm:w-10 sm:h-10">
-                <AvatarImage src={post.author.image ?? "/avatar.png"} />
-              </Avatar>
-            </Link>
+    <article
+      className={cn(
+        "rounded-2xl bg-card/60 p-4 transition-colors duration-150 hover:bg-card",
+        className
+      )}
+    >
+      <div className="flex gap-3">
+        <AuthorHoverCard author={post.author} dbUserId={dbUserId}>
+          <Link href={`/profile/${post.author.username}`} className="shrink-0">
+            <Avatar className="h-9 w-9 border">
+              <AvatarImage src={post.author.image ?? "/avatar.png"} />
+            </Avatar>
+          </Link>
+        </AuthorHoverCard>
 
-            {/* POST HEADER & TEXT CONTENT */}
-            <div className="flex-1 min-w-0">
-              <div className="flex items-start justify-between">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:space-x-2 truncate">
-                  <Link
-                    href={`/profile/${post.author.username}`}
-                    className="font-semibold truncate"
-                  >
-                    {post.author.name}
-                  </Link>
-                  <div className="flex items-center space-x-2 text-sm text-muted-foreground">
-                    <Link href={`/profile/${post.author.username}`}>
-                      @{post.author.username}
-                    </Link>
-                    <span className="text-white/70">•</span>
-                    <span>
-                      {formatDistanceToNow(new Date(post.createdAt))} ago
-                    </span>
-                  </div>
-                </div>
-                {/* Check if current user is the post author */}
-                {/* {dbUserId === post.author.id && (
-                  <DeleteAlertDialog isDeleting={isDeleting} onDelete={handleDeletePost} />
-                )} */}
-              </div>
-              <p className="mt-2 text-sm text-foreground break-words">
-                {post.content}
-              </p>
+        <div className="flex-1 min-w-0 space-y-2">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 text-sm">
+              <AuthorHoverCard author={post.author} dbUserId={dbUserId}>
+                <Link
+                  href={`/profile/${post.author.username}`}
+                  className="font-semibold tracking-tight hover:underline truncate"
+                >
+                  {post.author.name ?? post.author.username}
+                </Link>
+              </AuthorHoverCard>
+              <Link
+                href={`/profile/${post.author.username}`}
+                className="text-muted-foreground truncate"
+              >
+                @{post.author.username}
+              </Link>
+              <span className="text-muted-foreground">·</span>
+              <time
+                dateTime={new Date(post.createdAt).toISOString()}
+                title={new Date(post.createdAt).toLocaleString()}
+                className="text-xs text-muted-foreground whitespace-nowrap tabular-nums"
+              >
+                {formatCompactTime(post.createdAt)}
+              </time>
             </div>
+
+            {dbUserId === post.authorId && (
+              <div className="flex items-center gap-1 shrink-0">
+                {confirmDelete ? (
+                  <div className="animate-enter-scale flex items-center gap-1">
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      className="h-7 rounded-full px-2.5 text-xs"
+                      onClick={handleDeletePost}
+                      disabled={isDeleting}
+                    >
+                      {isDeleting ? (
+                        <Loader2Icon className="h-3 w-3 animate-spin" />
+                      ) : (
+                        "Delete"
+                      )}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 rounded-full px-2 text-xs"
+                      onClick={() => setConfirmDelete(false)}
+                      disabled={isDeleting}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7 rounded-full text-muted-foreground hover:text-destructive"
+                    onClick={() => setConfirmDelete(true)}
+                    aria-label="Delete post"
+                  >
+                    <Trash2Icon className="h-3.5 w-3.5" />
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
 
-          {/* POST IMAGE */}
-          {post.image && (
-            <div className="rounded-lg overflow-hidden">
-              <img
-                src={post.image}
-                alt="Post content"
-                className="w-full h-auto object-cover"
-              />
-            </div>
+          {post.content && (
+            <p className="text-[15px] leading-relaxed whitespace-pre-wrap break-words">
+              {post.content}
+            </p>
           )}
 
-          {/* LIKE & COMMENT BUTTONS */}
-          <div className="flex items-center pt-2 space-x-4">
+          {post.image && (
+            <>
+              <button
+                type="button"
+                onClick={() => setIsImageOpen(true)}
+                className="block w-full aspect-[4/3] rounded-xl overflow-hidden cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label="Zoom post image"
+              >
+                <img
+                  ref={thumbRef}
+                  src={post.image}
+                  alt="Post content"
+                  className="w-full h-full object-contain"
+                />
+              </button>
+
+              <ImageLightbox
+                src={post.image}
+                alt="Post content"
+                open={isImageOpen}
+                sourceRef={thumbRef}
+                onClose={() => setIsImageOpen(false)}
+              />
+            </>
+          )}
+
+          <div className="flex items-center gap-1 pt-1 -ml-2">
             {user ? (
               <Button
                 variant="ghost"
                 size="sm"
-                className={`text-muted-foreground gap-2 ${
+                className={cn(
+                  "h-8 rounded-full px-2.5 gap-1.5 text-muted-foreground",
                   hasLiked
-                    ? "text-red-500 hover:text-red-600"
-                    : "hover:text-red-500"
-                }`}
-                onClick={handleLike}
-              >
-                {hasLiked ? (
-                  <HeartIcon className="size-5 fill-current" />
-                ) : (
-                  <HeartIcon className="size-5" />
+                    ? "text-rose-500 hover:text-rose-600"
+                    : "hover:text-rose-500"
                 )}
-                <span>{optimisticLikes}</span>
+                onClick={handleLike}
+                aria-label={hasLiked ? "Unlike post" : "Like post"}
+              >
+                <HeartIcon
+                  className={cn(
+                    "h-4 w-4 transition-transform duration-150 ease-[var(--ease-out)]",
+                    hasLiked ? "fill-current scale-110" : "scale-100"
+                  )}
+                />
+                <span className="text-xs tabular-nums">{optimisticLikes}</span>
               </Button>
             ) : (
               <SignInButton mode="modal">
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="text-muted-foreground gap-2"
+                  className="h-8 rounded-full px-2.5 gap-1.5 text-muted-foreground hover:text-rose-500"
                 >
-                  <HeartIcon className="size-5" />
-                  <span>{optimisticLikes}</span>
+                  <HeartIcon className="h-4 w-4" />
+                  <span className="text-xs tabular-nums">
+                    {optimisticLikes}
+                  </span>
                 </Button>
               </SignInButton>
             )}
@@ -172,86 +256,109 @@ function PostCard({ post, dbUserId }: { post: Post; dbUserId: string | null }) {
             <Button
               variant="ghost"
               size="sm"
-              className="text-muted-foreground gap-2 hover:text-blue-500"
+              className={cn(
+                "h-8 rounded-full px-2.5 gap-1.5 text-muted-foreground hover:text-foreground",
+                showComments && "text-foreground bg-secondary/70"
+              )}
               onClick={() => setShowComments((prev) => !prev)}
+              aria-label="Toggle replies"
             >
-              <MessageCircleIcon
-                className={`size-5 ${
-                  showComments ? "fill-blue-500 text-blue-500" : ""
-                }`}
-              />
-              <span>{post.comments.length}</span>
+              <MessageCircleIcon className="h-4 w-4" />
+              <span className="text-xs tabular-nums">
+                {post.comments.length}
+              </span>
             </Button>
           </div>
 
-          {/* COMMENTS SECTION */}
           {showComments && (
-            <div className="space-y-4 pt-4 border-t">
-              <div className="space-y-4">
-                {/* DISPLAY COMMENTS */}
-                {post.comments.map((comment) => (
-                  <div key={comment.id} className="flex space-x-3">
-                    <Avatar className="size-8 flex-shrink-0">
-                      <AvatarImage
-                        src={comment.author.image ?? "/avatar.png"}
-                      />
-                    </Avatar>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="font-medium text-sm">
-                          {comment.author.name}
-                        </span>
-                        <span className="text-sm text-muted-foreground">
-                          @{comment.author.username}
-                        </span>
-                        <span className="text-sm text-muted-foreground">·</span>
-                        {/* <span className="text-sm text-muted-foreground">
-                          {formatDistanceToNow(new Date(comment.createdAt))} ago
-                        </span> */}
+            <div className="animate-enter-up space-y-3 pt-3 border-t">
+              {post.comments.length > 0 && (
+                <div className="space-y-3">
+                  {post.comments.map((comment) => (
+                    <div key={comment.id} className="flex gap-2.5">
+                      <Link
+                        href={`/profile/${comment.author.username}`}
+                        className="shrink-0"
+                      >
+                        <Avatar className="h-7 w-7 border">
+                          <AvatarImage
+                            src={comment.author.image ?? "/avatar.png"}
+                          />
+                        </Avatar>
+                      </Link>
+                      <div className="flex-1 min-w-0 rounded-xl bg-muted/40 px-3 py-2">
+                        <div className="flex flex-wrap items-center gap-x-1.5 text-xs">
+                          <Link
+                            href={`/profile/${comment.author.username}`}
+                            className="font-medium hover:underline"
+                          >
+                            {comment.author.name ?? comment.author.username}
+                          </Link>
+                          <span className="text-muted-foreground">
+                            @{comment.author.username}
+                          </span>
+                          <span className="text-muted-foreground">·</span>
+                          <time
+                            dateTime={new Date(comment.createdAt).toISOString()}
+                            title={new Date(comment.createdAt).toLocaleString()}
+                            className="text-muted-foreground tabular-nums"
+                          >
+                            {formatCompactTime(comment.createdAt)}
+                          </time>
+                        </div>
+                        <p className="mt-1 text-sm leading-relaxed break-words">
+                          {comment.content}
+                        </p>
                       </div>
-                      <p className="text-sm break-words">{comment.content}</p>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
 
               {user ? (
-                <div className="flex space-x-3">
-                  <Avatar className="size-8 flex-shrink-0">
+                <div className="flex gap-2.5 pt-1">
+                  <Avatar className="h-7 w-7 border shrink-0 mt-1">
                     <AvatarImage src={user?.imageUrl || "/avatar.png"} />
                   </Avatar>
-                  <div className="flex-1">
+                  <div className="flex-1 space-y-2">
                     <Textarea
-                      placeholder="Write a comment..."
+                      placeholder="Write a reply..."
                       value={newComment}
                       onChange={(e) => setNewComment(e.target.value)}
-                      className="min-h-[80px] resize-none"
+                      onKeyDown={(e) => {
+                        if (
+                          (e.metaKey || e.ctrlKey) &&
+                          e.key === "Enter" &&
+                          newComment.trim()
+                        ) {
+                          e.preventDefault();
+                          handleAddComment();
+                        }
+                      }}
+                      className="min-h-[64px] resize-none rounded-xl text-sm"
                     />
-                    <div className="flex justify-end mt-2">
+                    <div className="flex justify-end">
                       <Button
                         size="sm"
+                        className="h-8 rounded-full px-4 text-xs font-medium"
                         onClick={handleAddComment}
-                        className="flex items-center gap-2"
                         disabled={!newComment.trim() || isCommenting}
                       >
                         {isCommenting ? (
-                          "Posting..."
+                          <Loader2Icon className="h-3.5 w-3.5 animate-spin" />
                         ) : (
-                          <>
-                            <SendIcon className="size-4" />
-                            Comment
-                          </>
+                          "Reply"
                         )}
                       </Button>
                     </div>
                   </div>
                 </div>
               ) : (
-                <div className="flex justify-center p-4 border rounded-lg bg-muted/50">
+                <div className="flex items-center justify-between rounded-xl border bg-muted/20 px-3 py-2.5 text-xs text-muted-foreground">
+                  <span>Sign in to reply to this post.</span>
                   <SignInButton mode="modal">
-                    <Button variant="outline" className="gap-2">
-                      <LogInIcon className="size-4" />
-                      Sign in to comment
+                    <Button size="sm" variant="outline" className="h-7 rounded-full px-3 text-xs">
+                      Sign in
                     </Button>
                   </SignInButton>
                 </div>
@@ -259,8 +366,9 @@ function PostCard({ post, dbUserId }: { post: Post; dbUserId: string | null }) {
             </div>
           )}
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </article>
   );
 }
+
 export default PostCard;

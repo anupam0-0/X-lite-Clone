@@ -3,11 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { getDbUserId } from "./user.action";
 import prisma from "@/lib/prisma";
+import { deleteImageByUrl, resolvePostImageUrls } from "@/lib/s3";
 
 export async function createPost(content: string, image: string) {
   try {
     const userId = await getDbUserId();
-    if (!userId) return { sucess: false, error: "User not found" };
+    if (!userId) return { success: false, error: "User not found" };
     const post = await prisma.post.create({
       data: {
         content,
@@ -17,12 +18,57 @@ export async function createPost(content: string, image: string) {
     });
 
     revalidatePath("/");
-    return { sucess: true, post };
+    return { success: true, post };
   } catch (error) {
     console.error("Failed to creaet post: ", error);
-    return { sucess: false, error: "Failed to create post" };
+    return { success: false, error: "Failed to create post" };
   }
 }
+
+const POST_INCLUDE = {
+  author: {
+    select: {
+      id: true,
+      name: true,
+      username: true,
+      image: true,
+      bio: true,
+      location: true,
+      _count: {
+        select: {
+          followers: true,
+          following: true,
+        },
+      },
+    },
+  },
+  comments: {
+    include: {
+      author: {
+        select: {
+          id: true,
+          name: true,
+          username: true,
+          image: true,
+        },
+      },
+    },
+    orderBy: {
+      createdAt: "asc" as const,
+    },
+  },
+  likes: {
+    select: {
+      userId: true,
+    },
+  },
+  _count: {
+    select: {
+      likes: true,
+      comments: true,
+    },
+  },
+};
 
 export async function getPosts() {
   try {
@@ -30,45 +76,38 @@ export async function getPosts() {
       orderBy: {
         createdAt: "desc",
       },
-      include: {
-        author: {
-          select: {
-            name: true,
-            username: true,
-            image: true,
-          },
-        },
-        comments: {
-          include: {
-            author: {
-              select: {
-                id: true,
-                name: true,
-                username: true,
-                image: true,
-              },
-            },
-          },
-          orderBy: {
-            createdAt: "desc",
-          },
-        },
-        likes: {
-          select: {
-            userId: true,
-          },
-        },
-        _count: {
-          select: {
-            likes: true,
-            comments: true,
-          },
-        },
-      },
+      include: POST_INCLUDE,
     });
-    return posts;
+    return await resolvePostImageUrls(posts);
   } catch (error) {
     console.error("Error in getPosts: ", error);
+    throw new Error("Failed to get posts");
+  }
+}
+
+export async function getPostsPage(params?: {
+  cursor?: string | null;
+  limit?: number;
+}) {
+  try {
+    const limit = Math.min(Math.max(params?.limit ?? 15, 1), 50);
+    const cursor = params?.cursor ?? undefined;
+
+    const rows = await prisma.post.findMany({
+      take: limit + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      include: POST_INCLUDE,
+    });
+
+    const hasMore = rows.length > limit;
+    const pageRows = hasMore ? rows.slice(0, limit) : rows;
+    const posts = await resolvePostImageUrls(pageRows);
+    const nextCursor = hasMore ? pageRows[pageRows.length - 1]?.id ?? null : null;
+
+    return { posts, nextCursor };
+  } catch (error) {
+    console.error("Error in getPostsPage: ", error);
     throw new Error("Failed to get posts");
   }
 }
@@ -142,7 +181,8 @@ export async function createComment(postId: string, content: string) {
     const userId = await getDbUserId();
 
     if (!userId) return;
-    if (!content) throw new Error("Content is required");
+    const trimmedContent = content?.trim();
+    if (!trimmedContent) throw new Error("Content is required");
 
     const post = await prisma.post.findUnique({
       where: { id: postId },
@@ -156,7 +196,7 @@ export async function createComment(postId: string, content: string) {
       // Create comment first
       const newComment = await tx.comment.create({
         data: {
-          content,
+          content: trimmedContent,
           authorId: userId,
           postId,
         },
@@ -189,10 +229,11 @@ export async function createComment(postId: string, content: string) {
 export async function deletePost(postId: string) {
   try {
     const userId = await getDbUserId();
+    if (!userId) throw new Error("Unauthorized");
 
     const post = await prisma.post.findUnique({
       where: { id: postId },
-      select: { authorId: true },
+      select: { authorId: true, image: true },
     });
 
     if (!post) throw new Error("Post not found");
@@ -202,6 +243,14 @@ export async function deletePost(postId: string) {
     await prisma.post.delete({
       where: { id: postId },
     });
+
+    if (post.image) {
+      try {
+        await deleteImageByUrl(post.image);
+      } catch (cleanupError) {
+        console.error("Failed to delete post image from S3:", cleanupError);
+      }
+    }
 
     revalidatePath("/"); // purge the cache
     return { success: true };

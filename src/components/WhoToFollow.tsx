@@ -1,48 +1,50 @@
 import { getRandomUsers } from "@/actions/user.action";
-import React from "react";
-import { Card, CardHeader, CardTitle, CardContent } from "./ui/card";
 import { Avatar, AvatarImage } from "./ui/avatar";
 import Link from "next/link";
 import FollowButton from "./FollowButton";
 
-
-const WhoToFollow = async() => {
-
-const users = await getRandomUsers();
-if (users.length === 0) return null;
+const WhoToFollow = async () => {
+  const users = await getRandomUsers();
+  if (users.length === 0) return null;
 
   return (
-    <Card>
-        <CardHeader>
-            <CardTitle>Who to follow</CardTitle>
-        </CardHeader>
+    <section className="rounded-2xl bg-card/70 p-5">
+      <h2 className="text-sm font-semibold tracking-tight mb-4">
+        Who to follow
+      </h2>
 
-        <CardContent>
-        <div className="space-y-4">
-          {users.map((user) => (
-            <div key={user.id} className="flex gap-2 items-center justify-between ">
-              <div className="flex items-center gap-1">
-                <Link href={`/profile/${user.username}`}>
-                  <Avatar>
-                    <AvatarImage src={user.image ?? "/vercel.svg"} />
-                  </Avatar>
-                </Link>
-                <div className="text-xs ml-3">
-                  <Link href={`/profile/${user.username}`} className="font-medium cursor-pointer">
-                    {user.name}
-                  </Link>
-                  <p className="text-muted-foreground">@{user.username}</p>
-                  <p className="text-muted-foreground">{user._count.followers} followers</p>
-                </div>
+      <div className="space-y-3.5">
+        {users.map((user) => (
+          <div
+            key={user.id}
+            className="flex items-center justify-between gap-3"
+          >
+            <Link
+              href={`/profile/${user.username}`}
+              className="flex items-center gap-3 min-w-0 group"
+            >
+              <Avatar className="h-9 w-9 shrink-0 border">
+                <AvatarImage src={user.image ?? "/avatar.png"} />
+              </Avatar>
+              <div className="min-w-0">
+                <p className="text-sm font-medium leading-tight truncate group-hover:underline">
+                  {user.name ?? user.username}
+                </p>
+                <p className="text-xs text-muted-foreground truncate">
+                  @{user.username}
+                  <span className="mx-1">·</span>
+                  <span className="tabular-nums">
+                    {user._count.followers.toLocaleString()}
+                  </span>
+                </p>
               </div>
-              <FollowButton userId={user.id} />
-            </div>
-          ))}
-        </div>
-      </CardContent>
-
-    </Card>
-  )
+            </Link>
+            <FollowButton userId={user.id} />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
 };
 
 export default WhoToFollow;

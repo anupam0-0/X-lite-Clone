@@ -20,13 +20,27 @@ export async function syncUser() {
 
     if (existingUser) return existingUser;
 
+    const email = user.emailAddresses?.[0]?.emailAddress;
+    if (!email) return;
+
+    const baseUsername = user.username ?? email.split("@")[0];
+    const usernameConflict = await prisma.user.findUnique({
+      where: { username: baseUsername },
+      select: { id: true },
+    });
+    const username = usernameConflict
+      ? `${baseUsername}_${userId.slice(-6)}`
+      : baseUsername;
+
+    const fullName =
+      [user.firstName, user.lastName].filter(Boolean).join(" ").trim() || null;
+
     const dbUser = await prisma.user.create({
       data: {
         clerkId: userId,
-        name: `${user.firstName || " "} ${user.lastName || " "}`,
-        username:
-          user.username ?? user.emailAddresses[0].emailAddress.split("@")[0],
-        email: user.emailAddresses[0].emailAddress,
+        name: fullName,
+        username,
+        email,
         image: user.imageUrl,
       },
     });
@@ -116,9 +130,8 @@ export async function getRandomUsers() {
 export async function toggleFollow(targetUserId: string) {
   try {
     const userId = await getDbUserId();
-    if (userId === targetUserId) throw new Error("You can't follow yourself");
-
     if (!userId) return { success: false, error: "User not found" };
+    if (userId === targetUserId) throw new Error("You can't follow yourself");
 
     const existingFollow = await prisma.follows.findUnique({
       //or findfirst but use this instead

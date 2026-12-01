@@ -2,6 +2,7 @@
 
 import prisma from "@/lib/prisma";
 import { getDbUserId } from "./user.action";
+import { resolveImageReadUrl } from "@/lib/s3";
 
 export async function getNotifications() {
   try {
@@ -41,7 +42,17 @@ export async function getNotifications() {
       },
     });
 
-    return notifications;
+    return await Promise.all(
+      notifications.map(async (notification) => {
+        if (!notification.post?.image) return notification;
+        const signedUrl = await resolveImageReadUrl(notification.post.image);
+        if (signedUrl === notification.post.image) return notification;
+        return {
+          ...notification,
+          post: { ...notification.post, image: signedUrl },
+        };
+      })
+    );
   } catch (error) {
     console.error("Error fetching notifications:", error);
     throw new Error("Failed to fetch notifications");
@@ -50,11 +61,15 @@ export async function getNotifications() {
 
 export async function markNotificationsAsRead(notificationIds: string[]) {
   try {
+    const userId = await getDbUserId();
+    if (!userId) return { success: false };
+
     await prisma.notification.updateMany({
       where: {
         id: {
           in: notificationIds,
         },
+        userId,
       },
       data: {
         read: true,

@@ -1,11 +1,14 @@
 "use client";
 
-import { getProfileByUsername, getUserPosts, updateProfile } from "@/actions/profile.action";
+import {
+  getProfileByUsername,
+  getUserPosts,
+  updateProfile,
+} from "@/actions/profile.action";
 import { toggleFollow } from "@/actions/user.action";
 import PostCard from "@/components/PostCard";
 import { Avatar, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
   DialogClose,
@@ -15,7 +18,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { SignInButton, useUser } from "@clerk/nextjs";
@@ -26,6 +28,7 @@ import {
   FileTextIcon,
   HeartIcon,
   LinkIcon,
+  Loader2Icon,
   MapPinIcon,
 } from "lucide-react";
 import { useState } from "react";
@@ -39,6 +42,7 @@ interface ProfilePageClientProps {
   posts: Posts;
   likedPosts: Posts;
   isFollowing: boolean;
+  currentDbUserId: string | null;
 }
 
 function ProfilePageClient({
@@ -46,11 +50,13 @@ function ProfilePageClient({
   likedPosts,
   posts,
   user,
+  currentDbUserId,
 }: ProfilePageClientProps) {
   const { user: currentUser } = useUser();
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [isFollowing, setIsFollowing] = useState(initialIsFollowing);
   const [isUpdatingFollow, setIsUpdatingFollow] = useState(false);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   const [editForm, setEditForm] = useState({
     name: user.name || "",
@@ -60,26 +66,36 @@ function ProfilePageClient({
   });
 
   const handleEditSubmit = async () => {
-    const formData = new FormData();
-    Object.entries(editForm).forEach(([key, value]) => {
-      formData.append(key, value);
-    });
+    if (isSavingProfile) return;
+    setIsSavingProfile(true);
+    try {
+      const formData = new FormData();
+      Object.entries(editForm).forEach(([key, value]) => {
+        formData.append(key, value);
+      });
 
-    const result = await updateProfile(formData);
-    if (result.success) {
-      setShowEditDialog(false);
-      toast.success("Profile updated successfully");
+      const result = await updateProfile(formData);
+      if (result.success) {
+        setShowEditDialog(false);
+        toast.success("Profile updated");
+      } else {
+        toast.error("Failed to update profile");
+      }
+    } catch {
+      toast.error("Failed to update profile");
+    } finally {
+      setIsSavingProfile(false);
     }
   };
 
   const handleFollow = async () => {
-    if (!currentUser) return;
+    if (!currentUser || isUpdatingFollow) return;
 
     try {
       setIsUpdatingFollow(true);
       await toggleFollow(user.id);
-      setIsFollowing(!isFollowing);
-    } catch (error) {
+      setIsFollowing((prev) => !prev);
+    } catch {
       toast.error("Failed to update follow status");
     } finally {
       setIsUpdatingFollow(false);
@@ -87,194 +103,273 @@ function ProfilePageClient({
   };
 
   const isOwnProfile =
+    currentDbUserId === user.id ||
     currentUser?.username === user.username ||
-    currentUser?.emailAddresses[0].emailAddress.split("@")[0] === user.username;
+    currentUser?.emailAddresses?.[0]?.emailAddress.split("@")[0] ===
+      user.username;
 
   const formattedDate = format(new Date(user.createdAt), "MMMM yyyy");
+  const websiteHref = user.website
+    ? user.website.startsWith("http")
+      ? user.website
+      : `https://${user.website}`
+    : null;
 
   return (
-    <div className="max-w-3xl mx-auto">
-      <div className="grid grid-cols-1 gap-6">
-        <div className="w-full max-w-lg mx-auto">
-          <Card className="bg-card">
-            <CardContent className="pt-6">
-              <div className="flex flex-col items-center text-center">
-                <Avatar className="w-24 h-24">
-                  <AvatarImage src={user.image ?? "/avatar.png"} />
-                </Avatar>
-                <h1 className="mt-4 text-2xl font-bold">{user.name ?? user.username}</h1>
-                <p className="text-muted-foreground">@{user.username}</p>
-                <p className="mt-2 text-sm">{user.bio}</p>
+    <div className="max-w-5xl mx-auto space-y-6">
+      <section className="rounded-2xl bg-card/70 overflow-hidden">
+        <div className="h-24 sm:h-32 bg-muted/40" />
 
-                {/* PROFILE STATS */}
-                <div className="w-full mt-6">
-                  <div className="flex justify-between mb-4">
-                    <div>
-                      <div className="font-semibold">{user._count.following.toLocaleString()}</div>
-                      <div className="text-sm text-muted-foreground">Following</div>
-                    </div>
-                    <Separator orientation="vertical" />
-                    <div>
-                      <div className="font-semibold">{user._count.followers.toLocaleString()}</div>
-                      <div className="text-sm text-muted-foreground">Followers</div>
-                    </div>
-                    <Separator orientation="vertical" />
-                    <div>
-                      <div className="font-semibold">{user._count.posts.toLocaleString()}</div>
-                      <div className="text-sm text-muted-foreground">Posts</div>
-                    </div>
-                  </div>
-                </div>
+        <div className="px-5 pb-5">
+          <div className="flex items-end justify-between gap-4 -mt-10 sm:-mt-12 mb-4">
+            <Avatar className="h-20 w-20 sm:h-24 sm:w-24 ring-4 ring-background border bg-background">
+              <AvatarImage src={user.image ?? "/avatar.png"} />
+            </Avatar>
 
-                {/* "FOLLOW & EDIT PROFILE" BUTTONS */}
-                {!currentUser ? (
-                  <SignInButton mode="modal">
-                    <Button className="w-full mt-4">Follow</Button>
-                  </SignInButton>
-                ) : isOwnProfile ? (
-                  <Button className="w-full mt-4" onClick={() => setShowEditDialog(true)}>
-                    <EditIcon className="size-4 mr-2" />
-                    Edit Profile
+            <div className="pb-1">
+              {!currentUser ? (
+                <SignInButton mode="modal">
+                  <Button size="sm" className="rounded-full px-5">
+                    Follow
                   </Button>
-                ) : (
-                  <Button
-                    className="w-full mt-4"
-                    onClick={handleFollow}
-                    disabled={isUpdatingFollow}
-                    variant={isFollowing ? "outline" : "default"}
-                  >
-                    {isFollowing ? "Unfollow" : "Follow"}
-                  </Button>
-                )}
+                </SignInButton>
+              ) : isOwnProfile ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full px-4"
+                  onClick={() => setShowEditDialog(true)}
+                >
+                  <EditIcon className="h-3.5 w-3.5" />
+                  Edit profile
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  className="rounded-full px-5"
+                  onClick={handleFollow}
+                  disabled={isUpdatingFollow}
+                  variant={isFollowing ? "outline" : "default"}
+                >
+                  {isUpdatingFollow ? (
+                    <Loader2Icon className="h-3.5 w-3.5 animate-spin" />
+                  ) : isFollowing ? (
+                    "Following"
+                  ) : (
+                    "Follow"
+                  )}
+                </Button>
+              )}
+            </div>
+          </div>
 
-                {/* LOCATION & WEBSITE */}
-                <div className="w-full mt-6 space-y-2 text-sm">
-                  {user.location && (
-                    <div className="flex items-center text-muted-foreground">
-                      <MapPinIcon className="size-4 mr-2" />
-                      {user.location}
-                    </div>
-                  )}
-                  {user.website && (
-                    <div className="flex items-center text-muted-foreground">
-                      <LinkIcon className="size-4 mr-2" />
-                      <a
-                        href={
-                          user.website.startsWith("http") ? user.website : `https://${user.website}`
-                        }
-                        className="hover:underline"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {user.website}
-                      </a>
-                    </div>
-                  )}
-                  <div className="flex items-center text-muted-foreground">
-                    <CalendarIcon className="size-4 mr-2" />
-                    Joined {formattedDate}
-                  </div>
-                </div>
+          <div className="space-y-3">
+            <div>
+              <h1 className="text-xl font-semibold tracking-tight">
+                {user.name ?? user.username}
+              </h1>
+              <p className="text-sm text-muted-foreground">@{user.username}</p>
+            </div>
+
+            {user.bio && (
+              <p className="text-sm leading-relaxed whitespace-pre-wrap">
+                {user.bio}
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+              {user.location && (
+                <span className="flex items-center gap-1.5">
+                  <MapPinIcon className="h-3.5 w-3.5" />
+                  {user.location}
+                </span>
+              )}
+              {websiteHref && (
+                <a
+                  href={websiteHref}
+                  className="flex items-center gap-1.5 hover:text-foreground hover:underline transition-colors"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <LinkIcon className="h-3.5 w-3.5" />
+                  {user.website}
+                </a>
+              )}
+              <span className="flex items-center gap-1.5">
+                <CalendarIcon className="h-3.5 w-3.5" />
+                Joined {formattedDate}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-5 pt-1 text-sm">
+              <div>
+                <span className="font-semibold tabular-nums">
+                  {user._count.following.toLocaleString()}
+                </span>{" "}
+                <span className="text-muted-foreground">Following</span>
               </div>
-            </CardContent>
-          </Card>
+              <div>
+                <span className="font-semibold tabular-nums">
+                  {user._count.followers.toLocaleString()}
+                </span>{" "}
+                <span className="text-muted-foreground">Followers</span>
+              </div>
+              <div>
+                <span className="font-semibold tabular-nums">
+                  {user._count.posts.toLocaleString()}
+                </span>{" "}
+                <span className="text-muted-foreground">Posts</span>
+              </div>
+            </div>
+          </div>
         </div>
+      </section>
 
-        <Tabs defaultValue="posts" className="w-full">
-          <TabsList className="w-full justify-start border-b rounded-none h-auto p-0 bg-transparent">
-            <TabsTrigger
-              value="posts"
-              className="flex items-center gap-2 rounded-none data-[state=active]:border-b-2 data-[state=active]:border-primary
-               data-[state=active]:bg-transparent px-6 font-semibold"
+      <Tabs defaultValue="posts" className="w-full">
+        <TabsList className="w-full justify-start border-b rounded-none h-auto p-0 bg-transparent gap-2">
+          <TabsTrigger
+            value="posts"
+            className="flex items-center gap-2 rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-4 py-2.5 text-sm font-medium"
+          >
+            <FileTextIcon className="h-4 w-4" />
+            <span>Posts</span>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {posts.length}
+            </span>
+          </TabsTrigger>
+          <TabsTrigger
+            value="likes"
+            className="flex items-center gap-2 rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-4 py-2.5 text-sm font-medium"
+          >
+            <HeartIcon className="h-4 w-4" />
+            <span>Likes</span>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {likedPosts.length}
+            </span>
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="posts" className="mt-4 animate-enter-up">
+          {posts.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 grid-flow-dense items-start">
+              {posts.map((post) => (
+                <PostCard
+                  key={post.id}
+                  post={post}
+                  dbUserId={currentDbUserId}
+                  className={post.image ? "md:col-span-2" : undefined}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-card/40 py-10 text-center text-sm text-muted-foreground">
+              No posts yet
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="likes" className="mt-4 animate-enter-up">
+          {likedPosts.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 grid-flow-dense items-start">
+              {likedPosts.map((post) => (
+                <PostCard
+                  key={post.id}
+                  post={post}
+                  dbUserId={currentDbUserId}
+                  className={post.image ? "md:col-span-2" : undefined}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-card/40 py-10 text-center text-sm text-muted-foreground">
+              No liked posts yet
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
+
+      <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
+        <DialogContent className="sm:max-w-[460px] rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Edit profile</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-name">Name</Label>
+              <Input
+                id="edit-name"
+                name="name"
+                value={editForm.name}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, name: e.target.value })
+                }
+                placeholder="Your name"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-bio">Bio</Label>
+              <Textarea
+                id="edit-bio"
+                name="bio"
+                value={editForm.bio}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, bio: e.target.value })
+                }
+                className="min-h-[92px] resize-none"
+                placeholder="Tell people about yourself"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-location">Location</Label>
+              <Input
+                id="edit-location"
+                name="location"
+                value={editForm.location}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, location: e.target.value })
+                }
+                placeholder="City, Country"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-website">Website</Label>
+              <Input
+                id="edit-website"
+                name="website"
+                value={editForm.website}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, website: e.target.value })
+                }
+                placeholder="https://example.com"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <DialogClose asChild>
+              <Button variant="outline" className="rounded-full" size="sm">
+                Cancel
+              </Button>
+            </DialogClose>
+            <Button
+              className="rounded-full"
+              size="sm"
+              onClick={handleEditSubmit}
+              disabled={isSavingProfile}
             >
-              <FileTextIcon className="size-4" />
-              Posts
-            </TabsTrigger>
-            <TabsTrigger
-              value="likes"
-              className="flex items-center gap-2 rounded-none data-[state=active]:border-b-2 data-[state=active]:border-primary
-               data-[state=active]:bg-transparent px-6 font-semibold"
-            >
-              <HeartIcon className="size-4" />
-              Likes
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="posts" className="mt-6">
-            <div className="space-y-6">
-              {posts.length > 0 ? (
-                posts.map((post) => <PostCard key={post.id} post={post} dbUserId={user.id} />)
+              {isSavingProfile ? (
+                <>
+                  <Loader2Icon className="h-3.5 w-3.5 animate-spin" />
+                  Saving
+                </>
               ) : (
-                <div className="text-center py-8 text-muted-foreground">No posts yet</div>
+                "Save changes"
               )}
-            </div>
-          </TabsContent>
-
-          <TabsContent value="likes" className="mt-6">
-            <div className="space-y-6">
-              {likedPosts.length > 0 ? (
-                likedPosts.map((post) => <PostCard key={post.id} post={post} dbUserId={user.id} />)
-              ) : (
-                <div className="text-center py-8 text-muted-foreground">No liked posts to show</div>
-              )}
-            </div>
-          </TabsContent>
-        </Tabs>
-
-        <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
-          <DialogContent className="sm:max-w-[500px]">
-            <DialogHeader>
-              <DialogTitle>Edit Profile</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4 py-4">
-              <div className="space-y-2">
-                <Label>Name</Label>
-                <Input
-                  name="name"
-                  value={editForm.name}
-                  onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                  placeholder="Your name"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>Bio</Label>
-                <Textarea
-                  name="bio"
-                  value={editForm.bio}
-                  onChange={(e) => setEditForm({ ...editForm, bio: e.target.value })}
-                  className="min-h-[100px]"
-                  placeholder="Tell us about yourself"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>Location</Label>
-                <Input
-                  name="location"
-                  value={editForm.location}
-                  onChange={(e) => setEditForm({ ...editForm, location: e.target.value })}
-                  placeholder="Where are you based?"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>Website</Label>
-                <Input
-                  name="website"
-                  value={editForm.website}
-                  onChange={(e) => setEditForm({ ...editForm, website: e.target.value })}
-                  placeholder="Your personal website"
-                />
-              </div>
-            </div>
-            <div className="flex justify-end gap-3">
-              <DialogClose asChild>
-                <Button variant="outline">Cancel</Button>
-              </DialogClose>
-              <Button onClick={handleEditSubmit}>Save Changes</Button>
-            </div>
-          </DialogContent>
-        </Dialog>
-      </div>
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
+
 export default ProfilePageClient;

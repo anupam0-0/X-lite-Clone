@@ -18,7 +18,7 @@ Follow these steps to set up and run the project locally.
 
 ### Prerequisites
 
-- Node.js (version 14 or higher)
+- Node.js 20.9 or higher (required by Next.js 16)
 - npm or yarn package manager
 - PostgreSQL database
 
