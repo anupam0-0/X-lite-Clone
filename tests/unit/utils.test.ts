@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { cn, formatCompactTime } from "@/lib/utils";
+import { cn, formatCompactNumber, formatCompactTime } from "@/lib/utils";
 
 describe("cn utility", () => {
   it("returns empty string with no inputs or only falsy inputs", () => {
@@ -44,5 +44,14 @@ describe("formatCompactTime utility", () => {
     expect(formatCompactTime(new Date("2024-12-01T12:00:00Z"), now)).toBe(
       "Dec 1, 2024"
     );
+  });
+});
+
+describe("formatCompactNumber utility", () => {
+  it("formats small numbers and compact K/M numbers", () => {
+    expect(formatCompactNumber(0)).toBe("0");
+    expect(formatCompactNumber(123)).toBe("123");
+    expect(formatCompactNumber(9800)).toBe("9.8K");
+    expect(formatCompactNumber(1500000)).toBe("1.5M");
   });
 });

@@ -4,6 +4,7 @@ import {
   BellIcon,
   LogOutIcon,
   MenuIcon,
+  SearchIcon,
   UserIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,14 @@ function MobileNavbar({
 
   const navItems = [
     {
+      href: "/explore",
+      label: "Explore",
+      icon: SearchIcon,
+      active: pathname.startsWith("/explore"),
+      badge: 0,
+      show: true,
+    },
+    {
       href: "/notifications",
       label: "Notifications",
       icon: BellIcon,
@@ -77,7 +86,7 @@ function MobileNavbar({
         </SheetTrigger>
         <SheetContent side="right" className="w-72 sm:w-80 flex flex-col">
           <SheetHeader className="text-left border-b pb-4">
-            <SheetTitle className="font-mono tracking-tight">X-lite</SheetTitle>
+            <SheetTitle className="tracking-tight">X-lite</SheetTitle>
           </SheetHeader>
 
           {isSignedIn && user && (

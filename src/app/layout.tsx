@@ -7,12 +7,12 @@ import Navbar from "@/components/Navbar";
 import { Toaster } from "react-hot-toast";
 
 const geistSans = Geist({
-  variable: "--font-geist-sans",
+  variable: "--font-sans",
   subsets: ["latin"],
 });
 
 const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+  variable: "--font-mono",
   subsets: ["latin"],
 });
 
@@ -41,7 +41,7 @@ export default function RootLayout({
             <div className="min-h-screen flex flex-col">
               <Navbar />
               <main className="flex-1 py-6">
-                <div className="max-w-[1600px] mx-auto px-4 sm:px-6">
+                <div className="max-w-[1800px] mx-auto px-4 sm:px-6">
                   {children}
                 </div>
               </main>

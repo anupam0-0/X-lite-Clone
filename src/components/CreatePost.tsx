@@ -4,7 +4,16 @@ import { useEffect, useRef, useState } from "react";
 import { useUser } from "@clerk/nextjs";
 import { createPost } from "@/actions/post.action";
 import { toast } from "react-hot-toast";
-import { ImageIcon, Loader2Icon, XIcon } from "lucide-react";
+import {
+  BoldIcon,
+  CodeIcon,
+  ImageIcon,
+  ItalicIcon,
+  LinkIcon,
+  ListIcon,
+  Loader2Icon,
+  XIcon,
+} from "lucide-react";
 import { Avatar, AvatarImage } from "./ui/avatar";
 import { Button } from "./ui/button";
 import { Textarea } from "./ui/textarea";
@@ -24,6 +33,25 @@ export const CreatePost = () => {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isPosting, setIsPosting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const applyFormat = (prefix: string, suffix = prefix, placeholder = "text") => {
+    const el = textareaRef.current;
+    if (!el) return;
+    const start = el.selectionStart ?? content.length;
+    const end = el.selectionEnd ?? content.length;
+    const selected = content.slice(start, end) || placeholder;
+    const next =
+      content.slice(0, start) + prefix + selected + suffix + content.slice(end);
+    setContent(next);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(
+        start + prefix.length,
+        start + prefix.length + selected.length
+      );
+    });
+  };
 
   useEffect(() => {
     return () => {
@@ -131,8 +159,9 @@ export const CreatePost = () => {
 
         <div className="flex-1 min-w-0 space-y-3">
           <Textarea
+            ref={textareaRef}
             placeholder="What's happening?"
-            className="min-h-[76px] resize-none border-none bg-transparent px-0 py-1 text-[15px] leading-relaxed placeholder:text-muted-foreground/70 focus-visible:ring-0"
+            className="min-h-[76px] resize-none border-none bg-transparent px-0 py-1 text-sm leading-relaxed placeholder:text-muted-foreground/70 focus-visible:ring-0"
             value={content}
             onChange={(e) => setContent(e.target.value)}
             onKeyDown={(e) => {
@@ -166,7 +195,7 @@ export const CreatePost = () => {
           )}
 
           <div className="flex items-center justify-between pt-2">
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-0.5">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -178,13 +207,74 @@ export const CreatePost = () => {
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
-                className="h-8 rounded-full px-2.5 text-muted-foreground hover:text-foreground"
+                size="icon"
+                className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isPosting}
+                aria-label="Add image"
+                title="Add image"
               >
                 <ImageIcon className="h-4 w-4" />
-                <span className="text-xs">Photo</span>
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground"
+                onClick={() => applyFormat("**", "**", "bold")}
+                disabled={isPosting}
+                aria-label="Bold"
+                title="Bold"
+              >
+                <BoldIcon className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground"
+                onClick={() => applyFormat("*", "*", "italic")}
+                disabled={isPosting}
+                aria-label="Italic"
+                title="Italic"
+              >
+                <ItalicIcon className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground"
+                onClick={() => applyFormat("`", "`", "code")}
+                disabled={isPosting}
+                aria-label="Inline code"
+                title="Code"
+              >
+                <CodeIcon className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground"
+                onClick={() => applyFormat("[", "](https://)", "link")}
+                disabled={isPosting}
+                aria-label="Insert link"
+                title="Link"
+              >
+                <LinkIcon className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground"
+                onClick={() => applyFormat("- ", "", "item")}
+                disabled={isPosting}
+                aria-label="Bullet list"
+                title="List"
+              >
+                <ListIcon className="h-3.5 w-3.5" />
               </Button>
             </div>
 

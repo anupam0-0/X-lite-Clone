@@ -8,9 +8,13 @@ import {
 import {
   createComment,
   createPost,
+  deleteComment,
   deletePost,
   getPosts,
+  incrementPostView,
+  toggleBookmark,
   toggleLike,
+  toggleRepost,
 } from "@/actions/post.action";
 import { resetS3Client } from "@/lib/s3";
 
@@ -263,6 +267,98 @@ describe("post.action unit tests", () => {
       const result = await deletePost("p1");
       expect(result).toEqual({ success: true });
       expect(mockS3Send).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("toggleRepost", () => {
+    it("creates repost and REPOST notification when not reposted yet", async () => {
+      mockAuth.mockResolvedValue({ userId: "clerk_1" });
+      prisma.user.findUnique.mockResolvedValue({ id: "db_1" });
+      prisma.repost.findUnique.mockResolvedValue(null);
+      prisma.post.findUnique.mockResolvedValue({ authorId: "db_2" });
+
+      const result = await toggleRepost("p1");
+      expect(result).toEqual({ success: true });
+      expect(prisma.repost.create).toHaveBeenCalledTimes(1);
+      expect(prisma.notification.create).toHaveBeenCalledWith({
+        data: {
+          type: "REPOST",
+          userId: "db_2",
+          creatorId: "db_1",
+          postId: "p1",
+        },
+      });
+    });
+
+    it("removes repost when already reposted", async () => {
+      mockAuth.mockResolvedValue({ userId: "clerk_1" });
+      prisma.user.findUnique.mockResolvedValue({ id: "db_1" });
+      prisma.repost.findUnique.mockResolvedValue({ id: "r1" });
+      prisma.post.findUnique.mockResolvedValue({ authorId: "db_2" });
+
+      const result = await toggleRepost("p1");
+      expect(result).toEqual({ success: true });
+      expect(prisma.repost.delete).toHaveBeenCalledTimes(1);
+      expect(prisma.notification.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("toggleBookmark", () => {
+    it("creates and removes bookmarks", async () => {
+      mockAuth.mockResolvedValue({ userId: "clerk_1" });
+      prisma.user.findUnique.mockResolvedValue({ id: "db_1" });
+      prisma.bookmark.findUnique.mockResolvedValueOnce(null);
+
+      const saved = await toggleBookmark("p1");
+      expect(saved).toEqual({ success: true, bookmarked: true });
+      expect(prisma.bookmark.create).toHaveBeenCalledTimes(1);
+
+      prisma.bookmark.findUnique.mockResolvedValueOnce({ id: "b1" });
+      const removed = await toggleBookmark("p1");
+      expect(removed).toEqual({ success: true, bookmarked: false });
+      expect(prisma.bookmark.delete).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("incrementPostView", () => {
+    it("increments post views", async () => {
+      await incrementPostView("p1");
+      expect(prisma.post.update).toHaveBeenCalledWith({
+        where: { id: "p1" },
+        data: { views: { increment: 1 } },
+      });
+    });
+  });
+
+  describe("deleteComment", () => {
+    it("deletes own comment and revalidates feed and post page", async () => {
+      mockAuth.mockResolvedValue({ userId: "clerk_1" });
+      prisma.user.findUnique.mockResolvedValue({ id: "db_1" });
+      prisma.comment.findUnique.mockResolvedValue({
+        authorId: "db_1",
+        postId: "p1",
+      });
+
+      const res = await deleteComment("c1");
+      expect(res).toEqual({ success: true });
+      expect(prisma.comment.delete).toHaveBeenCalledWith({
+        where: { id: "c1" },
+      });
+      expect(mockRevalidatePath).toHaveBeenCalledWith("/");
+      expect(mockRevalidatePath).toHaveBeenCalledWith("/post/p1");
+    });
+
+    it("rejects deleting another user's comment", async () => {
+      mockAuth.mockResolvedValue({ userId: "clerk_1" });
+      prisma.user.findUnique.mockResolvedValue({ id: "db_1" });
+      prisma.comment.findUnique.mockResolvedValue({
+        authorId: "db_2",
+        postId: "p1",
+      });
+
+      const res = await deleteComment("c1");
+      expect(res).toEqual({ success: false, error: "Failed to delete comment" });
+      expect(prisma.comment.delete).not.toHaveBeenCalled();
     });
   });
 });

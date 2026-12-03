@@ -11,8 +11,11 @@ const HomePage = async () => {
     getDbUserId(),
   ]);
 
+  const feedKey = `${page.posts[0]?.id ?? "empty"}-${page.posts.length}`;
+
   return (
     <MasonryFeed
+      key={feedKey}
       initialPosts={page.posts}
       initialNextCursor={page.nextCursor}
       dbUserId={dbUserId}

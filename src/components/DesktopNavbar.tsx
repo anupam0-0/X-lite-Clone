@@ -1,6 +1,6 @@
 "use client";
 
-import { BellIcon, UserIcon } from "lucide-react";
+import { BellIcon, SearchIcon, UserIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -23,6 +23,15 @@ function DesktopNavbar({
   const profileHref = username ? `/profile/${username}` : "/";
 
   const navItems = [
+    {
+      href: "/explore",
+      label: "Explore",
+      icon: SearchIcon,
+      iconOnly: true,
+      active: pathname.startsWith("/explore"),
+      badge: 0,
+      show: true,
+    },
     {
       href: "/notifications",
       label: "Notifications",

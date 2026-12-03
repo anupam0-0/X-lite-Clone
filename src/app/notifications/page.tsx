@@ -11,6 +11,7 @@ import {
   BellIcon,
   HeartIcon,
   MessageCircleIcon,
+  Repeat2Icon,
   UserPlusIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -19,12 +20,13 @@ import toast from "react-hot-toast";
 
 type Notifications = Awaited<ReturnType<typeof getNotifications>>;
 type Notification = Notifications[number];
-type FilterType = "ALL" | "LIKE" | "COMMENT" | "FOLLOW";
+type FilterType = "ALL" | "LIKE" | "COMMENT" | "REPOST" | "FOLLOW";
 
 const FILTERS: { value: FilterType; label: string }[] = [
   { value: "ALL", label: "All" },
   { value: "LIKE", label: "Likes" },
   { value: "COMMENT", label: "Replies" },
+  { value: "REPOST", label: "Reposts" },
   { value: "FOLLOW", label: "Follows" },
 ];
 
@@ -33,7 +35,9 @@ const getNotificationIcon = (type: string) => {
     case "LIKE":
       return <HeartIcon className="h-3.5 w-3.5 text-rose-500 fill-rose-500" />;
     case "COMMENT":
-      return <MessageCircleIcon className="h-3.5 w-3.5 text-foreground" />;
+      return <MessageCircleIcon className="h-3.5 w-3.5 text-sky-500" />;
+    case "REPOST":
+      return <Repeat2Icon className="h-3.5 w-3.5 text-emerald-500" />;
     case "FOLLOW":
       return <UserPlusIcon className="h-3.5 w-3.5 text-emerald-500" />;
     default:
@@ -156,7 +160,9 @@ function NotificationsPage() {
                             ? "started following you"
                             : notification.type === "LIKE"
                               ? "liked your post"
-                              : "replied to your post"}
+                              : notification.type === "REPOST"
+                                ? "reposted your post"
+                                : "replied to your post"}
                         </span>
                       </p>
                     </div>
@@ -180,7 +186,8 @@ function NotificationsPage() {
 
                   {notification.post &&
                     (notification.type === "LIKE" ||
-                      notification.type === "COMMENT") && (
+                      notification.type === "COMMENT" ||
+                      notification.type === "REPOST") && (
                       <div className="space-y-2 pt-0.5">
                         <div className="rounded-xl border bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
                           {notification.post.content && (

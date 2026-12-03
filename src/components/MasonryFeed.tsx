@@ -33,11 +33,6 @@ export function MasonryFeed({
   const sentinelRef = useRef<HTMLDivElement>(null);
   const isFetchingRef = useRef(false);
 
-  useEffect(() => {
-    setPosts(initialPosts);
-    setNextCursor(initialNextCursor);
-  }, [initialPosts, initialNextCursor]);
-
   const loadMore = useCallback(async () => {
     if (!nextCursor || isFetchingRef.current) return;
     isFetchingRef.current = true;
@@ -83,7 +78,7 @@ export function MasonryFeed({
 
   return (
     <div className="space-y-6">
-      <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 2xl:columns-5 gap-4">
+      <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 min-[1800px]:columns-5 gap-4">
         {isSignedIn && (
           <div className="break-inside-avoid mb-4">
             <CreatePost />

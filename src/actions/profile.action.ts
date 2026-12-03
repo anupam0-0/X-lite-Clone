@@ -4,7 +4,8 @@ import { auth } from "@clerk/nextjs/server";
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { getDbUserId } from "./user.action";
-import { resolvePostImageUrls } from "@/lib/s3";
+import { resolveImageReadUrl, resolvePostImageUrls } from "@/lib/s3";
+import { POST_INCLUDE } from "@/lib/post-queries";
 
 export async function getProfileByUsername(username: string) {
   try {
@@ -29,7 +30,11 @@ export async function getProfileByUsername(username: string) {
       },
     });
 
-    return user;
+    if (!user) return null;
+    return {
+      ...user,
+      image: await resolveImageReadUrl(user.image),
+    };
   } catch (error) {
     console.error("Error fetching profile:", error);
     throw new Error("Failed to fetch profile");
@@ -42,50 +47,7 @@ export async function getUserPosts(userId: string) {
       where: {
         authorId: userId,
       },
-      include: {
-        author: {
-          select: {
-            id: true,
-            name: true,
-            username: true,
-            image: true,
-            bio: true,
-            location: true,
-            _count: {
-              select: {
-                followers: true,
-                following: true,
-              },
-            },
-          },
-        },
-        comments: {
-          include: {
-            author: {
-              select: {
-                id: true,
-                name: true,
-                username: true,
-                image: true,
-              },
-            },
-          },
-          orderBy: {
-            createdAt: "asc",
-          },
-        },
-        likes: {
-          select: {
-            userId: true,
-          },
-        },
-        _count: {
-          select: {
-            likes: true,
-            comments: true,
-          },
-        },
-      },
+      include: POST_INCLUDE,
       orderBy: {
         createdAt: "desc",
       },
@@ -108,50 +70,7 @@ export async function getUserLikedPosts(userId: string) {
           },
         },
       },
-      include: {
-        author: {
-          select: {
-            id: true,
-            name: true,
-            username: true,
-            image: true,
-            bio: true,
-            location: true,
-            _count: {
-              select: {
-                followers: true,
-                following: true,
-              },
-            },
-          },
-        },
-        comments: {
-          include: {
-            author: {
-              select: {
-                id: true,
-                name: true,
-                username: true,
-                image: true,
-              },
-            },
-          },
-          orderBy: {
-            createdAt: "asc",
-          },
-        },
-        likes: {
-          select: {
-            userId: true,
-          },
-        },
-        _count: {
-          select: {
-            likes: true,
-            comments: true,
-          },
-        },
-      },
+      include: POST_INCLUDE,
       orderBy: {
         createdAt: "desc",
       },
@@ -164,6 +83,29 @@ export async function getUserLikedPosts(userId: string) {
   }
 }
 
+export async function getUserBookmarkedPosts(userId: string) {
+  try {
+    const bookmarkedPosts = await prisma.post.findMany({
+      where: {
+        bookmarks: {
+          some: {
+            userId,
+          },
+        },
+      },
+      include: POST_INCLUDE,
+      orderBy: {
+        createdAt: "desc",
+      },
+    });
+
+    return await resolvePostImageUrls(bookmarkedPosts);
+  } catch (error) {
+    console.error("Error fetching bookmarked posts:", error);
+    throw new Error("Failed to fetch bookmarked posts");
+  }
+}
+
 export async function updateProfile(formData: FormData) {
   try {
     const { userId: clerkId } = await auth();
@@ -173,19 +115,38 @@ export async function updateProfile(formData: FormData) {
     const bio = formData.get("bio") as string;
     const location = formData.get("location") as string;
     const website = formData.get("website") as string;
+    const image = formData.get("image");
+
+    const data: {
+      name: string;
+      bio: string;
+      location: string;
+      website: string;
+      image?: string;
+    } = {
+      name,
+      bio,
+      location,
+      website,
+    };
+
+    if (typeof image === "string" && image.trim()) {
+      data.image = image.trim();
+    }
 
     const user = await prisma.user.update({
       where: { clerkId },
-      data: {
-        name,
-        bio,
-        location,
-        website,
-      },
+      data,
     });
 
     revalidatePath("/profile");
-    return { success: true, user };
+    return {
+      success: true,
+      user: {
+        ...user,
+        image: await resolveImageReadUrl(user.image),
+      },
+    };
   } catch (error) {
     console.error("Error updating profile:", error);
     return { success: false, error: "Failed to update profile" };

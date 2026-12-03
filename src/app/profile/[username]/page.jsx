@@ -1,5 +1,6 @@
 import {
   getProfileByUsername,
+  getUserBookmarkedPosts,
   getUserLikedPosts,
   getUserPosts,
   isFollowing,
@@ -23,18 +24,22 @@ async function getPageData(username) {
   const user = await getProfileByUsername(username);
   if (!user) return null;
 
-  const [posts, likedPosts, isCurrentUserFollowing, currentDbUserId] =
+  const currentDbUserId = await getDbUserId();
+  const isOwn = currentDbUserId === user.id;
+
+  const [posts, likedPosts, bookmarkedPosts, isCurrentUserFollowing] =
     await Promise.all([
       getUserPosts(user.id),
       getUserLikedPosts(user.id),
+      isOwn ? getUserBookmarkedPosts(user.id) : Promise.resolve([]),
       isFollowing(user.id),
-      getDbUserId(),
     ]);
 
   return {
     user,
     posts,
     likedPosts,
+    bookmarkedPosts,
     isCurrentUserFollowing,
     currentDbUserId,
   };
@@ -50,6 +55,7 @@ export default async function Page({ params }) {
     user,
     posts,
     likedPosts,
+    bookmarkedPosts,
     isCurrentUserFollowing,
     currentDbUserId,
   } = data;
@@ -59,6 +65,7 @@ export default async function Page({ params }) {
       user={user}
       posts={posts}
       likedPosts={likedPosts}
+      bookmarkedPosts={bookmarkedPosts}
       isFollowing={isCurrentUserFollowing}
       currentDbUserId={currentDbUserId}
     />

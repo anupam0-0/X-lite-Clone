@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getDbUserId } from "./user.action";
 import prisma from "@/lib/prisma";
 import { deleteImageByUrl, resolvePostImageUrls } from "@/lib/s3";
+import { POST_INCLUDE } from "@/lib/post-queries";
 
 export async function createPost(content: string, image: string) {
   try {
@@ -24,51 +25,6 @@ export async function createPost(content: string, image: string) {
     return { success: false, error: "Failed to create post" };
   }
 }
-
-const POST_INCLUDE = {
-  author: {
-    select: {
-      id: true,
-      name: true,
-      username: true,
-      image: true,
-      bio: true,
-      location: true,
-      _count: {
-        select: {
-          followers: true,
-          following: true,
-        },
-      },
-    },
-  },
-  comments: {
-    include: {
-      author: {
-        select: {
-          id: true,
-          name: true,
-          username: true,
-          image: true,
-        },
-      },
-    },
-    orderBy: {
-      createdAt: "asc" as const,
-    },
-  },
-  likes: {
-    select: {
-      userId: true,
-    },
-  },
-  _count: {
-    select: {
-      likes: true,
-      comments: true,
-    },
-  },
-};
 
 export async function getPosts() {
   try {
@@ -200,6 +156,16 @@ export async function createComment(postId: string, content: string) {
           authorId: userId,
           postId,
         },
+        include: {
+          author: {
+            select: {
+              id: true,
+              name: true,
+              username: true,
+              image: true,
+            },
+          },
+        },
       });
 
       // Create notification if commenting on someone else's post
@@ -218,11 +184,40 @@ export async function createComment(postId: string, content: string) {
       return [newComment];
     });
 
-    revalidatePath(`/`);
+    revalidatePath("/");
+    revalidatePath(`/post/${postId}`);
     return { success: true, comment };
   } catch (error) {
     console.error("Failed to create comment:", error);
     return { success: false, error: "Failed to create comment" };
+  }
+}
+
+export async function deleteComment(commentId: string) {
+  try {
+    const userId = await getDbUserId();
+    if (!userId) throw new Error("Unauthorized");
+
+    const comment = await prisma.comment.findUnique({
+      where: { id: commentId },
+      select: { authorId: true, postId: true },
+    });
+
+    if (!comment) throw new Error("Comment not found");
+    if (comment.authorId !== userId) {
+      throw new Error("Unauthorized - no delete permission");
+    }
+
+    await prisma.comment.delete({
+      where: { id: commentId },
+    });
+
+    revalidatePath("/");
+    revalidatePath(`/post/${comment.postId}`);
+    return { success: true };
+  } catch (error) {
+    console.error("Failed to delete comment:", error);
+    return { success: false, error: "Failed to delete comment" };
   }
 }
 
@@ -257,5 +252,184 @@ export async function deletePost(postId: string) {
   } catch (error) {
     console.error("Failed to delete post:", error);
     return { success: false, error: "Failed to delete post" };
+  }
+}
+
+export async function toggleRepost(postId: string) {
+  try {
+    const userId = await getDbUserId();
+    if (!userId) return;
+
+    const existingRepost = await prisma.repost.findUnique({
+      where: {
+        userId_postId: {
+          userId,
+          postId,
+        },
+      },
+    });
+
+    const post = await prisma.post.findUnique({
+      where: { id: postId },
+      select: { authorId: true },
+    });
+
+    if (!post) throw new Error("Post not found");
+
+    if (existingRepost) {
+      await prisma.repost.delete({
+        where: {
+          userId_postId: {
+            userId,
+            postId,
+          },
+        },
+      });
+    } else {
+      await prisma.$transaction([
+        prisma.repost.create({
+          data: {
+            userId,
+            postId,
+          },
+        }),
+        ...(post.authorId !== userId
+          ? [
+              prisma.notification.create({
+                data: {
+                  type: "REPOST",
+                  userId: post.authorId,
+                  creatorId: userId,
+                  postId,
+                },
+              }),
+            ]
+          : []),
+      ]);
+    }
+
+    revalidatePath("/");
+    return { success: true };
+  } catch (error) {
+    console.error("Failed to toggle repost:", error);
+    return { success: false, error: "Failed to toggle repost" };
+  }
+}
+
+export async function toggleBookmark(postId: string) {
+  try {
+    const userId = await getDbUserId();
+    if (!userId) return { success: false, error: "Unauthorized" };
+
+    const existingBookmark = await prisma.bookmark.findUnique({
+      where: {
+        userId_postId: {
+          userId,
+          postId,
+        },
+      },
+    });
+
+    if (existingBookmark) {
+      await prisma.bookmark.delete({
+        where: {
+          userId_postId: {
+            userId,
+            postId,
+          },
+        },
+      });
+      revalidatePath("/");
+      return { success: true, bookmarked: false };
+    }
+
+    await prisma.bookmark.create({
+      data: {
+        userId,
+        postId,
+      },
+    });
+
+    revalidatePath("/");
+    return { success: true, bookmarked: true };
+  } catch (error) {
+    console.error("Failed to toggle bookmark:", error);
+    return { success: false, error: "Failed to toggle bookmark" };
+  }
+}
+
+export async function incrementPostView(postId: string) {
+  try {
+    if (!postId) return;
+    await prisma.post.update({
+      where: { id: postId },
+      data: {
+        views: { increment: 1 },
+      },
+    });
+  } catch {
+    // Non-critical telemetry; ignore transient errors
+  }
+}
+
+export async function getPostById(postId: string) {
+  try {
+    if (!postId) return null;
+    const post = await prisma.post.findUnique({
+      where: { id: postId },
+      include: POST_INCLUDE,
+    });
+    if (!post) return null;
+    const [resolved] = await resolvePostImageUrls([post]);
+    return resolved ?? null;
+  } catch (error) {
+    console.error("Error in getPostById:", error);
+    return null;
+  }
+}
+
+export async function searchPostsAndUsers(rawQuery: string) {
+  const query = rawQuery.trim();
+  if (!query) {
+    return { users: [], posts: [] };
+  }
+
+  try {
+    const [users, posts] = await Promise.all([
+      prisma.user.findMany({
+        where: {
+          OR: [
+            { name: { contains: query, mode: "insensitive" } },
+            { username: { contains: query, mode: "insensitive" } },
+            { bio: { contains: query, mode: "insensitive" } },
+          ],
+        },
+        select: {
+          id: true,
+          name: true,
+          username: true,
+          image: true,
+          bio: true,
+          _count: {
+            select: { followers: true },
+          },
+        },
+        take: 12,
+      }),
+      prisma.post.findMany({
+        where: {
+          content: { contains: query, mode: "insensitive" },
+        },
+        orderBy: { createdAt: "desc" },
+        include: POST_INCLUDE,
+        take: 24,
+      }),
+    ]);
+
+    const resolvedPosts = await resolvePostImageUrls(posts);
+    return { users, posts: resolvedPosts };
+  } catch (error) {
+    console.error("Error in searchPostsAndUsers:", error);
+    return { users: [], posts: [] };
   }
 }

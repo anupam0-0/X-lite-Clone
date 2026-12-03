@@ -14,6 +14,7 @@ export async function POST(req: Request) {
     const contentType =
       typeof body?.contentType === "string" ? body.contentType : "";
     const sizeBytes = Number(body?.sizeBytes);
+    const folder = body?.folder === "avatars" ? "avatars" : "posts";
 
     if (!filename.trim()) {
       return NextResponse.json(
@@ -27,6 +28,7 @@ export async function POST(req: Request) {
       filename,
       contentType,
       sizeBytes,
+      folder,
     });
 
     return NextResponse.json(presigned, { status: 200 });

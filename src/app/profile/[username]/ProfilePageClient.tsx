@@ -23,7 +23,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { SignInButton, useUser } from "@clerk/nextjs";
 import { format } from "date-fns";
 import {
+  BookmarkIcon,
   CalendarIcon,
+  CameraIcon,
   EditIcon,
   FileTextIcon,
   HeartIcon,
@@ -31,7 +33,7 @@ import {
   Loader2Icon,
   MapPinIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 
 type User = Awaited<ReturnType<typeof getProfileByUsername>>;
@@ -41,6 +43,7 @@ interface ProfilePageClientProps {
   user: NonNullable<User>;
   posts: Posts;
   likedPosts: Posts;
+  bookmarkedPosts: Posts;
   isFollowing: boolean;
   currentDbUserId: string | null;
 }
@@ -48,6 +51,7 @@ interface ProfilePageClientProps {
 function ProfilePageClient({
   isFollowing: initialIsFollowing,
   likedPosts,
+  bookmarkedPosts,
   posts,
   user,
   currentDbUserId,
@@ -57,6 +61,16 @@ function ProfilePageClient({
   const [isFollowing, setIsFollowing] = useState(initialIsFollowing);
   const [isUpdatingFollow, setIsUpdatingFollow] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState(user.image ?? "/avatar.png");
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (avatarPreviewUrl) URL.revokeObjectURL(avatarPreviewUrl);
+    };
+  }, [avatarPreviewUrl]);
 
   const [editForm, setEditForm] = useState({
     name: user.name || "",
@@ -65,24 +79,79 @@ function ProfilePageClient({
     website: user.website || "",
   });
 
+  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
+      toast.error("Please select a JPEG, PNG, WebP, or GIF image");
+      e.target.value = "";
+      return;
+    }
+    if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
+      toast.error("Image must be under 5 MB");
+      e.target.value = "";
+      return;
+    }
+    if (avatarPreviewUrl) URL.revokeObjectURL(avatarPreviewUrl);
+    setAvatarFile(file);
+    setAvatarPreviewUrl(URL.createObjectURL(file));
+  };
+
   const handleEditSubmit = async () => {
     if (isSavingProfile) return;
     setIsSavingProfile(true);
     try {
+      let uploadedImageUrl: string | null = null;
+      if (avatarFile) {
+        const presignRes = await fetch("/api/upload/presign", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            filename: avatarFile.name,
+            contentType: avatarFile.type,
+            sizeBytes: avatarFile.size,
+            folder: "avatars",
+          }),
+        });
+        const presignData = await presignRes.json();
+        if (!presignRes.ok) {
+          throw new Error(presignData?.error || "Failed to prepare avatar upload");
+        }
+        const putRes = await fetch(presignData.uploadUrl, {
+          method: "PUT",
+          headers: { "Content-Type": avatarFile.type },
+          body: avatarFile,
+        });
+        if (!putRes.ok) {
+          throw new Error("Failed to upload avatar");
+        }
+        uploadedImageUrl = presignData.publicUrl as string;
+      }
+
       const formData = new FormData();
       Object.entries(editForm).forEach(([key, value]) => {
         formData.append(key, value);
       });
+      if (uploadedImageUrl) {
+        formData.append("image", uploadedImageUrl);
+      }
 
       const result = await updateProfile(formData);
       if (result.success) {
+        if (result.user?.image) {
+          setAvatarUrl(result.user.image);
+        }
+        setAvatarFile(null);
+        setAvatarPreviewUrl(null);
         setShowEditDialog(false);
         toast.success("Profile updated");
       } else {
         toast.error("Failed to update profile");
       }
-    } catch {
-      toast.error("Failed to update profile");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to update profile"
+      );
     } finally {
       setIsSavingProfile(false);
     }
@@ -123,7 +192,7 @@ function ProfilePageClient({
         <div className="px-5 pb-5">
           <div className="flex items-end justify-between gap-4 -mt-10 sm:-mt-12 mb-4">
             <Avatar className="h-20 w-20 sm:h-24 sm:w-24 ring-4 ring-background border bg-background">
-              <AvatarImage src={user.image ?? "/avatar.png"} />
+              <AvatarImage src={avatarUrl} />
             </Avatar>
 
             <div className="pb-1">
@@ -247,6 +316,18 @@ function ProfilePageClient({
               {likedPosts.length}
             </span>
           </TabsTrigger>
+          {isOwnProfile && (
+            <TabsTrigger
+              value="bookmarks"
+              className="flex items-center gap-2 rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-4 py-2.5 text-sm font-medium"
+            >
+              <BookmarkIcon className="h-4 w-4" />
+              <span>Bookmarks</span>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {bookmarkedPosts.length}
+              </span>
+            </TabsTrigger>
+          )}
         </TabsList>
 
         <TabsContent value="posts" className="mt-4 animate-enter-up">
@@ -286,6 +367,27 @@ function ProfilePageClient({
             </div>
           )}
         </TabsContent>
+
+        {isOwnProfile && (
+          <TabsContent value="bookmarks" className="mt-4 animate-enter-up">
+            {bookmarkedPosts.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 grid-flow-dense items-start">
+                {bookmarkedPosts.map((post) => (
+                  <PostCard
+                    key={post.id}
+                    post={post}
+                    dbUserId={currentDbUserId}
+                    className={post.image ? "md:col-span-2" : undefined}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-card/40 py-10 text-center text-sm text-muted-foreground">
+                No bookmarked posts yet
+              </div>
+            )}
+          </TabsContent>
+        )}
       </Tabs>
 
       <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
@@ -294,6 +396,32 @@ function ProfilePageClient({
             <DialogTitle>Edit profile</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
+            <div className="flex items-center gap-4">
+              <Avatar className="h-16 w-16 border">
+                <AvatarImage src={avatarPreviewUrl ?? avatarUrl} />
+              </Avatar>
+              <div>
+                <input
+                  ref={avatarInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  onChange={handleAvatarChange}
+                  className="hidden"
+                  disabled={isSavingProfile}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="rounded-full"
+                  onClick={() => avatarInputRef.current?.click()}
+                  disabled={isSavingProfile}
+                >
+                  <CameraIcon className="h-3.5 w-3.5" />
+                  Change photo
+                </Button>
+              </div>
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="edit-name">Name</Label>
               <Input

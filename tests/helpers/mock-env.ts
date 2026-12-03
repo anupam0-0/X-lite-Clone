@@ -18,6 +18,8 @@ const prismaState: Record<string, any> = {
   post: {},
   comment: {},
   like: {},
+  repost: {},
+  bookmark: {},
   follows: {},
   notification: {},
   $transaction: async (arg: any) => {
@@ -55,15 +57,28 @@ export function createDefaultPrismaUnitMock() {
       findUnique: mock(async (..._args: any[]): Promise<any> => null),
       findMany: mock(async (..._args: any[]): Promise<any> => []),
       create: mock(async (args: any): Promise<any> => ({ id: "post_1", ...args.data })),
+      update: mock(async (args: any): Promise<any> => ({ id: "post_1", ...args.data })),
       delete: mock(async (..._args: any[]): Promise<any> => ({ id: "post_1" })),
     },
     comment: {
+      findUnique: mock(async (..._args: any[]): Promise<any> => null),
       create: mock(async (args: any): Promise<any> => ({ id: "comment_1", ...args.data })),
+      delete: mock(async (..._args: any[]): Promise<any> => ({ id: "comment_1" })),
     },
     like: {
       findUnique: mock(async (..._args: any[]): Promise<any> => null),
       create: mock(async (args: any): Promise<any> => ({ id: "like_1", ...args.data })),
       delete: mock(async (..._args: any[]): Promise<any> => ({ id: "like_1" })),
+    },
+    repost: {
+      findUnique: mock(async (..._args: any[]): Promise<any> => null),
+      create: mock(async (args: any): Promise<any> => ({ id: "repost_1", ...args.data })),
+      delete: mock(async (..._args: any[]): Promise<any> => ({ id: "repost_1" })),
+    },
+    bookmark: {
+      findUnique: mock(async (..._args: any[]): Promise<any> => null),
+      create: mock(async (args: any): Promise<any> => ({ id: "bookmark_1", ...args.data })),
+      delete: mock(async (..._args: any[]): Promise<any> => ({ id: "bookmark_1" })),
     },
     follows: {
       findUnique: mock(async (..._args: any[]): Promise<any> => null),
