@@ -7,7 +7,7 @@ import { MasonryFeed } from "@/components/MasonryFeed";
 const HomePage = async () => {
   const [user, page, dbUserId] = await Promise.all([
     currentUser(),
-    getPostsPage({ limit: 15 }),
+    getPostsPage({ limit: 9 }),
     getDbUserId(),
   ]);
 

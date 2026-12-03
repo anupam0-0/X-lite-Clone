@@ -273,6 +273,7 @@ function PostCard({
             <AuthorHoverCard author={post.author} dbUserId={dbUserId}>
               <Link
                 href={`/profile/${post.author.username}`}
+                prefetch={false}
                 className="flex items-center gap-2 min-w-0 group"
               >
                 <Avatar className="h-8 w-8 shrink-0">
@@ -285,6 +286,7 @@ function PostCard({
             </AuthorHoverCard>
             <Link
               href={`/profile/${post.author.username}`}
+              prefetch={false}
               className="text-xs text-muted-foreground truncate"
             >
               @{post.author.username}
@@ -406,6 +408,8 @@ function PostCard({
                   ref={thumbRef}
                   src={post.image}
                   alt="Post content"
+                  loading="lazy"
+                  decoding="async"
                   className="w-auto max-w-full max-h-[420px] object-contain"
                 />
               </button>
