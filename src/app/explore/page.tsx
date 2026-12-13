@@ -63,10 +63,14 @@ export default async function ExplorePage({
                 >
                   <Link
                     href={`/profile/${u.username}`}
+                    prefetch={false}
                     className="flex items-center gap-3 min-w-0 group"
                   >
                     <Avatar className="h-10 w-10 shrink-0">
-                      <AvatarImage src={u.image ?? "/avatar.png"} />
+                      <AvatarImage
+                        src={u.image ?? "/avatar.png"}
+                        alt={u.name ?? u.username}
+                      />
                     </Avatar>
                     <div className="min-w-0">
                       <p className="text-sm font-semibold truncate group-hover:underline">
@@ -102,9 +106,9 @@ export default async function ExplorePage({
 
         {posts.length > 0 ? (
           <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 min-[1800px]:columns-5 gap-4">
-            {posts.map((post) => (
+            {posts.map((post, index) => (
               <div key={post.id} className="break-inside-avoid mb-4">
-                <PostCard post={post} dbUserId={dbUserId} />
+                <PostCard post={post} dbUserId={dbUserId} priority={index < 4} />
               </div>
             ))}
           </div>

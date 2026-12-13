@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  createComment,
   deleteComment,
   deletePost,
   getPosts,
@@ -10,10 +9,11 @@ import {
   toggleLike,
   toggleRepost,
 } from "@/actions/post.action";
-import { SignInButton, useUser } from "@clerk/nextjs";
-import { useEffect, useRef, useState } from "react";
+import { SignInButton } from "@clerk/nextjs";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import Link from "next/link";
+import Image from "next/image";
 import { Avatar, AvatarImage } from "./ui/avatar";
 import { Button } from "./ui/button";
 import {
@@ -22,6 +22,7 @@ import {
   CheckIcon,
   ExternalLinkIcon,
   HeartIcon,
+  ImageOffIcon,
   Loader2Icon,
   MessageCircleIcon,
   MoreHorizontalIcon,
@@ -29,36 +30,69 @@ import {
   ShareIcon,
   Trash2Icon,
 } from "lucide-react";
-import { Textarea } from "./ui/textarea";
-import { ImageLightbox } from "./ImageLightbox";
+import dynamic from "next/dynamic";
 import { AuthorHoverCard } from "./AuthorHoverCard";
-import { PostDetailModal } from "./PostDetailModal";
+import { FormattedTime } from "./FormattedTime";
+import { ReplyComposer } from "./ReplyComposer";
 import { RichText } from "./RichText";
-import { cn, formatCompactNumber, formatCompactTime } from "@/lib/utils";
+import { Skeleton } from "./ui/skeleton";
+import { cn, formatCompactNumber, getFeedImageUrl } from "@/lib/utils";
+
+const ImageLightbox = dynamic(
+  () => import("./ImageLightbox").then((m) => m.ImageLightbox),
+  { ssr: false }
+);
+
+const PostDetailModal = dynamic(
+  () => import("./PostDetailModal").then((m) => m.PostDetailModal),
+  { ssr: false }
+);
 
 type Posts = Awaited<ReturnType<typeof getPosts>>;
 type Post = Posts[number];
 
 const viewedPostIds = new Set<string>();
+const viewCallbacks = new WeakMap<Element, () => void>();
+let sharedViewObserver: IntersectionObserver | null = null;
 
-function PostCard({
+function getSharedViewObserver(): IntersectionObserver {
+  if (!sharedViewObserver) {
+    sharedViewObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const cb = viewCallbacks.get(entry.target);
+          if (cb) {
+            sharedViewObserver?.unobserve(entry.target);
+            viewCallbacks.delete(entry.target);
+            cb();
+          }
+        }
+      },
+      { threshold: 0.5 }
+    );
+  }
+  return sharedViewObserver;
+}
+
+const PostCard = memo(function PostCard({
   post,
   dbUserId,
   className,
   defaultShowComments = false,
+  priority = false,
 }: {
   post: Post;
   dbUserId: string | null;
   className?: string;
   defaultShowComments?: boolean;
+  priority?: boolean;
 }) {
-  const { user } = useUser();
+  const isSignedIn = Boolean(dbUserId);
   const [comments, setComments] = useState(post.comments);
   const [deletingCommentId, setDeletingCommentId] = useState<string | null>(
     null
   );
-  const [newComment, setNewComment] = useState("");
-  const [isCommenting, setIsCommenting] = useState(false);
   const [isLiking, setIsLiking] = useState(false);
   const [isReposting, setIsReposting] = useState(false);
   const [isBookmarking, setIsBookmarking] = useState(false);
@@ -87,28 +121,45 @@ function PostCard({
   const [showComments, setShowComments] = useState(defaultShowComments);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isImageOpen, setIsImageOpen] = useState(false);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const [errorSrc, setErrorSrc] = useState<string | null>(null);
   const cardRef = useRef<HTMLElement>(null);
   const thumbRef = useRef<HTMLImageElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  const feedImageUrl = post.image ? getFeedImageUrl(post.image) : null;
+  const imgLoaded = Boolean(feedImageUrl && loadedSrc === feedImageUrl);
+  const imgError = Boolean(feedImageUrl && errorSrc === feedImageUrl);
+
+  useEffect(() => {
+    const img = thumbRef.current;
+    if (!feedImageUrl || !img?.complete) return;
+    queueMicrotask(() => {
+      if (img.naturalWidth > 0) {
+        setLoadedSrc(feedImageUrl);
+      } else {
+        setErrorSrc(feedImageUrl);
+      }
+    });
+  }, [feedImageUrl]);
 
   useEffect(() => {
     const el = cardRef.current;
     if (!el || viewedPostIds.has(post.id)) return;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting && !viewedPostIds.has(post.id)) {
-          viewedPostIds.add(post.id);
-          setOptimisticViews((prev) => prev + 1);
-          incrementPostView(post.id);
-          observer.disconnect();
-        }
-      },
-      { threshold: 0.5 }
-    );
-
+    const observer = getSharedViewObserver();
+    viewCallbacks.set(el, () => {
+      if (viewedPostIds.has(post.id)) return;
+      viewedPostIds.add(post.id);
+      setOptimisticViews((prev) => prev + 1);
+      incrementPostView(post.id);
+    });
     observer.observe(el);
-    return () => observer.disconnect();
+
+    return () => {
+      observer.unobserve(el);
+      viewCallbacks.delete(el);
+    };
   }, [post.id]);
 
   useEffect(() => {
@@ -182,24 +233,16 @@ function PostCard({
     }
   };
 
-  const handleAddComment = async () => {
-    if (!newComment.trim() || isCommenting) return;
-    try {
-      setIsCommenting(true);
-      const result = await createComment(post.id, newComment.trim());
-      if (result?.success && result.comment) {
-        setComments((prev) => [...prev, result.comment as Post["comments"][number]]);
-        setNewComment("");
-        toast.success("Reply posted");
-      } else {
-        toast.error(result?.error || "Failed to post reply");
-      }
-    } catch {
-      toast.error("Failed to post reply");
-    } finally {
-      setIsCommenting(false);
-    }
-  };
+  const handleCommentAdded = useCallback(
+    (comment: Post["comments"][number]) => {
+      setComments((prev) => [...prev, comment]);
+    },
+    []
+  );
+
+  const handleCloseDetail = useCallback(() => {
+    setIsDetailOpen(false);
+  }, []);
 
   const handleDeleteComment = async (commentId: string) => {
     if (deletingCommentId) return;
@@ -259,11 +302,32 @@ function PostCard({
 
   const isOwner = dbUserId === post.authorId;
 
+  const authorTrigger = useMemo(
+    () => (
+      <Link
+        href={`/profile/${post.author.username}`}
+        prefetch={false}
+        className="flex items-center gap-2 min-w-0 group"
+      >
+        <Avatar className="h-8 w-8 shrink-0">
+          <AvatarImage
+            src={post.author.image ?? "/avatar.png"}
+            alt={post.author.name ?? post.author.username}
+          />
+        </Avatar>
+        <span className="font-semibold tracking-tight group-hover:underline truncate">
+          {post.author.name ?? post.author.username}
+        </span>
+      </Link>
+    ),
+    [post.author.image, post.author.name, post.author.username]
+  );
+
   return (
     <article
       ref={cardRef}
       className={cn(
-        "rounded-2xl bg-card/60 p-4 transition-colors duration-150 hover:bg-card",
+        "rounded-2xl bg-card/60 p-4 transition-colors duration-150 hover:bg-card [content-visibility:auto] [contain-intrinsic-size:auto_320px]",
         className
       )}
     >
@@ -271,18 +335,7 @@ function PostCard({
         <div className="flex flex-nowrap items-center justify-between gap-2 h-8">
           <div className="flex items-center gap-1.5 min-w-0 text-sm leading-tight">
             <AuthorHoverCard author={post.author} dbUserId={dbUserId}>
-              <Link
-                href={`/profile/${post.author.username}`}
-                prefetch={false}
-                className="flex items-center gap-2 min-w-0 group"
-              >
-                <Avatar className="h-8 w-8 shrink-0">
-                  <AvatarImage src={post.author.image ?? "/avatar.png"} />
-                </Avatar>
-                <span className="font-semibold tracking-tight group-hover:underline truncate">
-                  {post.author.name ?? post.author.username}
-                </span>
-              </Link>
+              {authorTrigger}
             </AuthorHoverCard>
             <Link
               href={`/profile/${post.author.username}`}
@@ -292,13 +345,10 @@ function PostCard({
               @{post.author.username}
             </Link>
             <span className="text-xs text-muted-foreground">·</span>
-            <time
-              dateTime={new Date(post.createdAt).toISOString()}
-              title={new Date(post.createdAt).toLocaleString()}
+            <FormattedTime
+              date={post.createdAt}
               className="text-xs text-muted-foreground whitespace-nowrap tabular-nums"
-            >
-              {formatCompactTime(post.createdAt)}
-            </time>
+            />
           </div>
 
             <div ref={menuRef} className="relative shrink-0">
@@ -396,31 +446,58 @@ function PostCard({
             />
           )}
 
-          {post.image && (
+          {post.image && feedImageUrl && (
             <>
               <button
                 type="button"
-                onClick={() => setIsImageOpen(true)}
-                className="mt-2.5 block max-w-full rounded-2xl overflow-hidden cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => {
+                  if (!imgError) setIsImageOpen(true);
+                }}
+                className={cn(
+                  "mt-2.5 relative w-full aspect-[4/3] flex items-center justify-center rounded-2xl overflow-hidden bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  imgError ? "cursor-default" : "cursor-zoom-in"
+                )}
                 aria-label="Zoom post image"
               >
-                <img
-                  ref={thumbRef}
-                  src={post.image}
-                  alt="Post content"
-                  loading="lazy"
-                  decoding="async"
-                  className="w-auto max-w-full max-h-[420px] object-contain"
-                />
+                {!priority && !imgLoaded && !imgError && (
+                  <Skeleton className="w-full h-full rounded-none" />
+                )}
+                {imgError ? (
+                  <div className="flex flex-col items-center justify-center gap-1.5 py-10 px-4 text-xs text-muted-foreground">
+                    <ImageOffIcon className="h-5 w-5 opacity-60" />
+                    <span>Image unavailable</span>
+                  </div>
+                ) : (
+                  <Image
+                    ref={thumbRef}
+                    src={feedImageUrl}
+                    alt="Post content"
+                    fill
+                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, (max-width: 1800px) 25vw, 20vw"
+                    loading={priority ? "eager" : undefined}
+                    fetchPriority={priority ? "high" : undefined}
+                    decoding="async"
+                    onLoad={() => setLoadedSrc(feedImageUrl)}
+                    onError={() => setErrorSrc(feedImageUrl)}
+                    className={cn(
+                      "object-contain transition-opacity duration-200",
+                      priority || imgLoaded
+                        ? "opacity-100"
+                        : "opacity-0"
+                    )}
+                  />
+                )}
               </button>
 
-              <ImageLightbox
-                src={post.image}
-                alt="Post content"
-                open={isImageOpen}
-                sourceRef={thumbRef}
-                onClose={() => setIsImageOpen(false)}
-              />
+              {isImageOpen && (
+                <ImageLightbox
+                  src={post.image}
+                  alt="Post content"
+                  open={isImageOpen}
+                  sourceRef={thumbRef}
+                  onClose={() => setIsImageOpen(false)}
+                />
+              )}
             </>
           )}
 
@@ -435,7 +512,7 @@ function PostCard({
                   setIsDetailOpen(true);
                 }
               }}
-              aria-label="Open replies"
+              aria-label={`Reply (${formatCompactNumber(comments.length)})`}
               title="Reply"
               className={cn(
                 "group flex items-center gap-0.5 text-xs transition-colors duration-150",
@@ -460,11 +537,11 @@ function PostCard({
             </button>
 
             {/* Repost */}
-            {user ? (
+            {isSignedIn ? (
               <button
                 type="button"
                 onClick={handleRepost}
-                aria-label={hasReposted ? "Undo repost" : "Repost"}
+                aria-label={`${hasReposted ? "Undo repost" : "Repost"} (${formatCompactNumber(optimisticReposts)})`}
                 title="Repost"
                 className={cn(
                   "group flex items-center gap-0.5 text-xs transition-colors duration-150",
@@ -489,7 +566,7 @@ function PostCard({
               <SignInButton mode="modal">
                 <button
                   type="button"
-                  aria-label="Sign in to repost"
+                  aria-label={`Sign in to repost (${formatCompactNumber(optimisticReposts)})`}
                   title="Repost"
                   className="group flex items-center gap-0.5 text-xs transition-colors duration-150 hover:text-emerald-500"
                 >
@@ -504,11 +581,11 @@ function PostCard({
             )}
 
             {/* Like */}
-            {user ? (
+            {isSignedIn ? (
               <button
                 type="button"
                 onClick={handleLike}
-                aria-label={hasLiked ? "Unlike post" : "Like post"}
+                aria-label={`${hasLiked ? "Unlike post" : "Like post"} (${formatCompactNumber(optimisticLikes)})`}
                 title="Like"
                 className={cn(
                   "group flex items-center gap-0.5 text-xs transition-colors duration-150",
@@ -536,7 +613,7 @@ function PostCard({
               <SignInButton mode="modal">
                 <button
                   type="button"
-                  aria-label="Sign in to like post"
+                  aria-label={`Sign in to like post (${formatCompactNumber(optimisticLikes)})`}
                   title="Like"
                   className="group flex items-center gap-0.5 text-xs transition-colors duration-150 hover:text-rose-500"
                 >
@@ -565,7 +642,7 @@ function PostCard({
 
             {/* Bookmark & Share */}
             <div className="flex items-center">
-              {user ? (
+              {isSignedIn ? (
                 <button
                   type="button"
                   onClick={handleBookmark}
@@ -638,6 +715,7 @@ function PostCard({
                         <Avatar className="h-7 w-7">
                           <AvatarImage
                             src={comment.author.image ?? "/avatar.png"}
+                            alt={comment.author.name ?? comment.author.username}
                           />
                         </Avatar>
                       </Link>
@@ -654,13 +732,10 @@ function PostCard({
                               @{comment.author.username}
                             </span>
                             <span className="text-muted-foreground">·</span>
-                            <time
-                              dateTime={new Date(comment.createdAt).toISOString()}
-                              title={new Date(comment.createdAt).toLocaleString()}
+                            <FormattedTime
+                              date={comment.createdAt}
                               className="text-muted-foreground tabular-nums"
-                            >
-                              {formatCompactTime(comment.createdAt)}
-                            </time>
+                            />
                           </div>
 
                           {dbUserId === comment.author.id && (
@@ -689,44 +764,12 @@ function PostCard({
                 </div>
               )}
 
-              {user ? (
-                <div className="flex gap-2.5 pt-1">
-                  <Avatar className="h-7 w-7 shrink-0 mt-1">
-                    <AvatarImage src={user?.imageUrl || "/avatar.png"} />
-                  </Avatar>
-                  <div className="flex-1 space-y-2">
-                    <Textarea
-                      placeholder="Post your reply"
-                      value={newComment}
-                      onChange={(e) => setNewComment(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (
-                          (e.metaKey || e.ctrlKey) &&
-                          e.key === "Enter" &&
-                          newComment.trim()
-                        ) {
-                          e.preventDefault();
-                          handleAddComment();
-                        }
-                      }}
-                      className="min-h-[60px] resize-none rounded-xl text-sm"
-                    />
-                    <div className="flex justify-end">
-                      <Button
-                        size="sm"
-                        className="h-8 rounded-full px-4 text-xs font-medium"
-                        onClick={handleAddComment}
-                        disabled={!newComment.trim() || isCommenting}
-                      >
-                        {isCommenting ? (
-                          <Loader2Icon className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          "Reply"
-                        )}
-                      </Button>
-                    </div>
-                  </div>
-                </div>
+              {isSignedIn ? (
+                <ReplyComposer
+                  postId={post.id}
+                  onCommentAdded={handleCommentAdded}
+                  variant="inline"
+                />
               ) : (
                 <div className="flex items-center justify-between rounded-xl bg-muted/20 px-3 py-2.5 text-xs text-muted-foreground">
                   <span>Sign in to reply to this post.</span>
@@ -745,32 +788,31 @@ function PostCard({
           )}
       </div>
 
-      <PostDetailModal
-        open={isDetailOpen}
-        onClose={() => setIsDetailOpen(false)}
-        post={post}
-        comments={comments}
-        dbUserId={dbUserId}
-        hasLiked={hasLiked}
-        optimisticLikes={optimisticLikes}
-        hasReposted={hasReposted}
-        optimisticReposts={optimisticReposts}
-        hasBookmarked={hasBookmarked}
-        optimisticViews={optimisticViews}
-        copied={copied}
-        newComment={newComment}
-        setNewComment={setNewComment}
-        isCommenting={isCommenting}
-        deletingCommentId={deletingCommentId}
-        onLike={handleLike}
-        onRepost={handleRepost}
-        onBookmark={handleBookmark}
-        onShare={handleShare}
-        onAddComment={handleAddComment}
-        onDeleteComment={handleDeleteComment}
-      />
+      {isDetailOpen && (
+        <PostDetailModal
+          open={isDetailOpen}
+          onClose={handleCloseDetail}
+          post={post}
+          comments={comments}
+          dbUserId={dbUserId}
+          hasLiked={hasLiked}
+          optimisticLikes={optimisticLikes}
+          hasReposted={hasReposted}
+          optimisticReposts={optimisticReposts}
+          hasBookmarked={hasBookmarked}
+          optimisticViews={optimisticViews}
+          copied={copied}
+          deletingCommentId={deletingCommentId}
+          onLike={handleLike}
+          onRepost={handleRepost}
+          onBookmark={handleBookmark}
+          onShare={handleShare}
+          onCommentAdded={handleCommentAdded}
+          onDeleteComment={handleDeleteComment}
+        />
+      )}
     </article>
   );
-}
+});
 
 export default PostCard;

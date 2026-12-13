@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
-import { SignInButton, useUser } from "@clerk/nextjs";
+import { SignInButton } from "@clerk/nextjs";
 import {
   BarChart2Icon,
   BookmarkIcon,
@@ -19,9 +19,10 @@ import {
 import { getPosts } from "@/actions/post.action";
 import { Avatar, AvatarImage } from "./ui/avatar";
 import { Button } from "./ui/button";
-import { Textarea } from "./ui/textarea";
+import { FormattedTime } from "./FormattedTime";
+import { ReplyComposer } from "./ReplyComposer";
 import { RichText } from "./RichText";
-import { cn, formatCompactNumber, formatCompactTime } from "@/lib/utils";
+import { cn, formatCompactNumber } from "@/lib/utils";
 
 type Post = Awaited<ReturnType<typeof getPosts>>[number];
 
@@ -38,15 +39,12 @@ interface PostDetailModalProps {
   hasBookmarked: boolean;
   optimisticViews: number;
   copied: boolean;
-  newComment: string;
-  setNewComment: (val: string) => void;
-  isCommenting: boolean;
   deletingCommentId: string | null;
   onLike: () => void;
   onRepost: () => void;
   onBookmark: () => void;
   onShare: () => void;
-  onAddComment: () => void;
+  onCommentAdded: (comment: Post["comments"][number]) => void;
   onDeleteComment: (commentId: string) => void;
 }
 
@@ -63,18 +61,15 @@ export function PostDetailModal({
   hasBookmarked,
   optimisticViews,
   copied,
-  newComment,
-  setNewComment,
-  isCommenting,
   deletingCommentId,
   onLike,
   onRepost,
   onBookmark,
   onShare,
-  onAddComment,
+  onCommentAdded,
   onDeleteComment,
 }: PostDetailModalProps) {
-  const { user } = useUser();
+  const isSignedIn = Boolean(dbUserId);
 
   useEffect(() => {
     if (!open) return;
@@ -151,7 +146,10 @@ export function PostDetailModal({
                 className="shrink-0"
               >
                 <Avatar className="h-10 w-10">
-                  <AvatarImage src={post.author.image ?? "/avatar.png"} />
+                  <AvatarImage
+                    src={post.author.image ?? "/avatar.png"}
+                    alt={post.author.name ?? post.author.username}
+                  />
                 </Avatar>
               </Link>
               <div className="min-w-0">
@@ -171,13 +169,10 @@ export function PostDetailModal({
                     @{post.author.username}
                   </Link>
                   <span>·</span>
-                  <time
-                    dateTime={new Date(post.createdAt).toISOString()}
-                    title={new Date(post.createdAt).toLocaleString()}
+                  <FormattedTime
+                    date={post.createdAt}
                     className="tabular-nums"
-                  >
-                    {formatCompactTime(post.createdAt)}
-                  </time>
+                  />
                 </div>
               </div>
             </div>
@@ -199,7 +194,7 @@ export function PostDetailModal({
                 </span>
               </div>
 
-              {user ? (
+              {isSignedIn ? (
                 <button
                   type="button"
                   onClick={onRepost}
@@ -239,7 +234,7 @@ export function PostDetailModal({
                 </SignInButton>
               )}
 
-              {user ? (
+              {isSignedIn ? (
                 <button
                   type="button"
                   onClick={onLike}
@@ -292,7 +287,7 @@ export function PostDetailModal({
               </div>
 
               <div className="flex items-center">
-                {user ? (
+                {isSignedIn ? (
                   <button
                     type="button"
                     onClick={onBookmark}
@@ -362,6 +357,7 @@ export function PostDetailModal({
                     <Avatar className="h-8 w-8">
                       <AvatarImage
                         src={comment.author.image ?? "/avatar.png"}
+                        alt={comment.author.name ?? comment.author.username}
                       />
                     </Avatar>
                   </Link>
@@ -379,13 +375,10 @@ export function PostDetailModal({
                           @{comment.author.username}
                         </span>
                         <span className="text-muted-foreground">·</span>
-                        <time
-                          dateTime={new Date(comment.createdAt).toISOString()}
-                          title={new Date(comment.createdAt).toLocaleString()}
+                        <FormattedTime
+                          date={comment.createdAt}
                           className="text-muted-foreground tabular-nums"
-                        >
-                          {formatCompactTime(comment.createdAt)}
-                        </time>
+                        />
                       </div>
 
                       {dbUserId === comment.author.id && (
@@ -420,41 +413,12 @@ export function PostDetailModal({
 
           {/* Reply composer */}
           <div className="p-3.5 border-t border-border/50 shrink-0 bg-card">
-            {user ? (
-              <div className="flex gap-2.5 items-center">
-                <Avatar className="h-9 w-9 shrink-0">
-                  <AvatarImage src={user.imageUrl || "/avatar.png"} />
-                </Avatar>
-                <Textarea
-                  rows={1}
-                  placeholder="Post your reply"
-                  value={newComment}
-                  onChange={(e) => setNewComment(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (
-                      (e.metaKey || e.ctrlKey) &&
-                      e.key === "Enter" &&
-                      newComment.trim()
-                    ) {
-                      e.preventDefault();
-                      onAddComment();
-                    }
-                  }}
-                  className="min-h-0 h-9 resize-none rounded-full px-4 py-2 text-sm leading-5"
-                />
-                <Button
-                  size="sm"
-                  className="h-9 rounded-full px-4 text-xs font-medium shrink-0"
-                  onClick={onAddComment}
-                  disabled={!newComment.trim() || isCommenting}
-                >
-                  {isCommenting ? (
-                    <Loader2Icon className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    "Reply"
-                  )}
-                </Button>
-              </div>
+            {isSignedIn ? (
+              <ReplyComposer
+                postId={post.id}
+                onCommentAdded={onCommentAdded}
+                variant="modal"
+              />
             ) : (
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span>Sign in to reply to this post.</span>

@@ -24,7 +24,10 @@ const WhoToFollow = async () => {
               className="flex items-center gap-3 min-w-0 group"
             >
               <Avatar className="h-9 w-9 shrink-0 border">
-                <AvatarImage src={user.image ?? "/avatar.png"} />
+                <AvatarImage
+                  src={user.image ?? "/avatar.png"}
+                  alt={user.name ?? user.username}
+                />
               </Avatar>
               <div className="min-w-0">
                 <p className="text-sm font-medium leading-tight truncate group-hover:underline">

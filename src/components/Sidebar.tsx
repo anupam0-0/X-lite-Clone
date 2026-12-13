@@ -27,7 +27,10 @@ async function Sidebar() {
           className="group flex flex-col items-center"
         >
           <Avatar className="h-14 w-14 border transition-transform duration-150 ease-[var(--ease-out)] group-hover:scale-[1.03]">
-            <AvatarImage src={user.image || "/avatar.png"} />
+            <AvatarImage
+              src={user.image || "/avatar.png"}
+              alt={user.name ?? user.username}
+            />
           </Avatar>
 
           <div className="mt-2.5 space-y-0.5">

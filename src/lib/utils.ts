@@ -35,3 +35,18 @@ export function formatCompactNumber(value: number): string {
     maximumFractionDigits: 1,
   }).format(value);
 }
+
+export function getFeedImageUrl(url: string, width = 640): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname === "images.unsplash.com") {
+      parsed.searchParams.set("w", String(width));
+      parsed.searchParams.set("q", "75");
+      parsed.searchParams.set("auto", "format");
+      return parsed.toString();
+    }
+  } catch {
+    // Return original URL if parsing fails
+  }
+  return url;
+}

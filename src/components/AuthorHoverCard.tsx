@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { MapPinIcon } from "lucide-react";
@@ -29,7 +29,7 @@ interface AuthorHoverCardProps {
 const CARD_WIDTH = 288; // w-72
 const VIEWPORT_MARGIN = 12;
 
-export function AuthorHoverCard({
+export const AuthorHoverCard = memo(function AuthorHoverCard({
   author,
   dbUserId,
   children,
@@ -128,7 +128,10 @@ export function AuthorHoverCard({
                   className="shrink-0"
                 >
                   <Avatar className="h-12 w-12 border">
-                    <AvatarImage src={author.image ?? "/avatar.png"} />
+                    <AvatarImage
+                      src={author.image ?? "/avatar.png"}
+                      alt={author.name ?? author.username}
+                    />
                   </Avatar>
                 </Link>
                 {canFollow && author.id && <FollowButton userId={author.id} />}
@@ -184,4 +187,4 @@ export function AuthorHoverCard({
         )}
     </div>
   );
-}
+});

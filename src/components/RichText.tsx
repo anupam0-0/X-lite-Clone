@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Fragment } from "react";
+import { Fragment, memo } from "react";
 
 const INLINE_TOKEN_RE =
   /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<]+|@[a-zA-Z0-9_]+|#[a-zA-Z0-9_]+)/g;
@@ -102,7 +102,7 @@ function renderInlineTokens(text: string): React.ReactNode[] {
   });
 }
 
-export function RichText({
+export const RichText = memo(function RichText({
   content,
   className,
 }: {
@@ -138,4 +138,4 @@ export function RichText({
       })}
     </div>
   );
-}
+});

@@ -17,10 +17,11 @@ import {
 } from "@/components/ui/sheet";
 import { Avatar, AvatarImage } from "@/components/ui/avatar";
 import { useState } from "react";
-import { useUser, SignInButton, SignOutButton, UserButton } from "@clerk/nextjs";
+import { useUser, SignInButton, SignOutButton } from "@clerk/nextjs";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import ModeToggle from "./ModeToggle";
+import { UserMenu } from "./UserMenu";
 import { cn } from "@/lib/utils";
 
 interface MobileNavbarProps {
@@ -71,7 +72,7 @@ function MobileNavbar({
   return (
     <div className="flex md:hidden items-center gap-2">
       <ModeToggle />
-      {isSignedIn && <UserButton />}
+      {isSignedIn && <UserMenu username={username} />}
 
       <Sheet open={showMobileMenu} onOpenChange={setShowMobileMenu}>
         <SheetTrigger asChild>
@@ -92,7 +93,10 @@ function MobileNavbar({
           {isSignedIn && user && (
             <div className="flex items-center gap-3 rounded-xl border bg-muted/30 p-3 mt-4">
               <Avatar className="h-10 w-10">
-                <AvatarImage src={user.imageUrl || "/avatar.png"} />
+                <AvatarImage
+                  src={user.imageUrl || "/avatar.png"}
+                  alt={user.fullName || username || "Your avatar"}
+                />
               </Avatar>
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold">

@@ -73,20 +73,21 @@ export async function toggleLike(postId: string) {
     const userId = await getDbUserId();
     if (!userId) return;
 
-    // check if like exists
-    const existingLike = await prisma.like.findUnique({
-      where: {
-        userId_postId: {
-          userId,
-          postId,
+    // check if like exists and verify post exists in parallel
+    const [existingLike, post] = await Promise.all([
+      prisma.like.findUnique({
+        where: {
+          userId_postId: {
+            userId,
+            postId,
+          },
         },
-      },
-    });
-
-    const post = await prisma.post.findUnique({
-      where: { id: postId },
-      select: { authorId: true },
-    });
+      }),
+      prisma.post.findUnique({
+        where: { id: postId },
+        select: { authorId: true },
+      }),
+    ]);
 
     if (!post) throw new Error("Post not found");
 

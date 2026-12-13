@@ -192,7 +192,10 @@ function ProfilePageClient({
         <div className="px-5 pb-5">
           <div className="flex items-end justify-between gap-4 -mt-10 sm:-mt-12 mb-4">
             <Avatar className="h-20 w-20 sm:h-24 sm:w-24 ring-4 ring-background border bg-background">
-              <AvatarImage src={avatarUrl} />
+              <AvatarImage
+                src={avatarUrl}
+                alt={user.name ?? user.username}
+              />
             </Avatar>
 
             <div className="pb-1">
@@ -333,11 +336,12 @@ function ProfilePageClient({
         <TabsContent value="posts" className="mt-4 animate-enter-up">
           {posts.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 grid-flow-dense items-start">
-              {posts.map((post) => (
+              {posts.map((post, index) => (
                 <PostCard
                   key={post.id}
                   post={post}
                   dbUserId={currentDbUserId}
+                  priority={index < 4}
                   className={post.image ? "md:col-span-2" : undefined}
                 />
               ))}
@@ -398,7 +402,10 @@ function ProfilePageClient({
           <div className="space-y-4 py-2">
             <div className="flex items-center gap-4">
               <Avatar className="h-16 w-16 border">
-                <AvatarImage src={avatarPreviewUrl ?? avatarUrl} />
+                <AvatarImage
+                  src={avatarPreviewUrl ?? avatarUrl}
+                  alt={user.name ?? user.username}
+                />
               </Avatar>
               <div>
                 <input

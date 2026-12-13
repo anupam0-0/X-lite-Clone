@@ -17,8 +17,22 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "X-lite",
-  description: "Minimal social feed for short posts and conversations.",
+  title: {
+    default: "X-lite — Short posts & conversations",
+    template: "%s | X-lite",
+  },
+  description:
+    "X-lite is a fast, minimal social feed for sharing short posts, photography, and real-time conversations.",
+  openGraph: {
+    title: "X-lite — Short posts & conversations",
+    description:
+      "Fast, minimal social feed for sharing short posts, photography, and real-time conversations.",
+    type: "website",
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
 };
 
 export default function RootLayout({
@@ -29,6 +43,10 @@ export default function RootLayout({
   return (
     <ClerkProvider>
       <html lang="en" suppressHydrationWarning>
+        <head>
+          <link rel="preconnect" href="https://images.unsplash.com" />
+          <link rel="preconnect" href="https://s3.eu-central-003.backblazeb2.com" />
+        </head>
         <body
           className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}
         >

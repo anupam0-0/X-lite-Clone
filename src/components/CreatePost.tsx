@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useUser } from "@clerk/nextjs";
 import { createPost } from "@/actions/post.action";
 import { toast } from "react-hot-toast";
@@ -26,7 +26,7 @@ const ALLOWED_IMAGE_TYPES = [
 ];
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 
-export const CreatePost = () => {
+export const CreatePost = memo(function CreatePost() {
   const { user } = useUser();
   const [content, setContent] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -154,7 +154,10 @@ export const CreatePost = () => {
     <div className="rounded-2xl bg-card/70 p-4">
       <div className="flex gap-3">
         <Avatar className="h-9 w-9 shrink-0 border mt-0.5">
-          <AvatarImage src={user?.imageUrl || "/avatar.png"} />
+          <AvatarImage
+            src={user?.imageUrl || "/avatar.png"}
+            alt={user?.fullName ?? user?.username ?? "Your avatar"}
+          />
         </Avatar>
 
         <div className="flex-1 min-w-0 space-y-3">
@@ -305,4 +308,4 @@ export const CreatePost = () => {
       </div>
     </div>
   );
-};
+});

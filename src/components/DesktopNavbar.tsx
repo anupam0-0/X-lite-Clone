@@ -1,11 +1,12 @@
 "use client";
 
-import { BellIcon, SearchIcon, UserIcon } from "lucide-react";
+import { BellIcon, SearchIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SignInButton, UserButton } from "@clerk/nextjs";
+import { SignInButton } from "@clerk/nextjs";
 import ModeToggle from "./ModeToggle";
+import { UserMenu } from "./UserMenu";
 import { cn } from "@/lib/utils";
 
 interface DesktopNavbarProps {
@@ -20,7 +21,6 @@ function DesktopNavbar({
   unreadCount,
 }: DesktopNavbarProps) {
   const pathname = usePathname();
-  const profileHref = username ? `/profile/${username}` : "/";
 
   const navItems = [
     {
@@ -40,15 +40,6 @@ function DesktopNavbar({
       active: pathname.startsWith("/notifications"),
       badge: unreadCount,
       show: isSignedIn,
-    },
-    {
-      href: profileHref,
-      label: "Profile",
-      icon: UserIcon,
-      iconOnly: false,
-      active: Boolean(username) && pathname.startsWith(`/profile/${username}`),
-      badge: 0,
-      show: isSignedIn && Boolean(username),
     },
   ];
 
@@ -102,7 +93,7 @@ function DesktopNavbar({
         <ModeToggle />
 
         {isSignedIn ? (
-          <UserButton />
+          <UserMenu username={username} />
         ) : (
           <SignInButton mode="modal">
             <Button size="sm" className="rounded-full px-4 font-medium">

@@ -55,6 +55,9 @@ model Post {
   reposts       Repost[]
   bookmarks     Bookmark[]
   notifications Notification[]
+
+  @@index([createdAt, id])
+  @@index([authorId, createdAt])
 }
 
 model Comment {
@@ -70,6 +73,7 @@ model Comment {
   notifications Notification[]
 
   @@index([authorId, postId]) // composite index for faster queries
+  @@index([postId, createdAt])
 }
 
 model Like {
@@ -83,7 +87,7 @@ model Like {
   post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
 
   @@unique([userId, postId]) // this prevents same user liking post twice
-  @@index([userId, postId]) // composite index for faster queries
+  @@index([postId])
 }
 
 model Repost {
@@ -96,7 +100,7 @@ model Repost {
   post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
 
   @@unique([userId, postId])
-  @@index([userId, postId])
+  @@index([postId])
 }
 
 model Bookmark {
@@ -109,7 +113,7 @@ model Bookmark {
   post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
 
   @@unique([userId, postId])
-  @@index([userId, postId])
+  @@index([postId])
 }
 
 model Follows {
@@ -122,7 +126,7 @@ model Follows {
   following User @relation("following", fields: [followingId], references: [id], onDelete: Cascade)
 
   @@id([followerId, followingId]) // composite primary key prevents duplicate follows
-  @@index([followerId, followingId]) // composite index for faster queries
+  @@index([followingId])
 }
 
 model Notification {

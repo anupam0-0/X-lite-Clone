@@ -40,6 +40,7 @@ export async function getNotifications() {
       orderBy: {
         createdAt: "desc",
       },
+      take: 50,
     });
 
     return await Promise.all(
