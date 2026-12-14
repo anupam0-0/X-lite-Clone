@@ -1,2 +1,2 @@
 [test]
-preload = ["./tests/helpers/mock-env.ts"]
+preload = ["./tests/helpers/mock-env.ts", "./tests/helpers/setup-dom.ts"]
