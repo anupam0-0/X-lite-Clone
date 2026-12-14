@@ -17,7 +17,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
@@ -40,6 +40,10 @@ jobs:
 
       - name: Run unit tests
         run: bun test
+
+      - name: Dependency vulnerability audit
+        run: bun audit
+        continue-on-error: true
 
       - name: Build Next.js app (Node 24)
         run: npx next build

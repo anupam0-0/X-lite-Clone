@@ -1,5 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { cn, formatCompactNumber, formatCompactTime } from "@/lib/utils";
+import {
+  cn,
+  formatCompactNumber,
+  formatCompactTime,
+  sanitizeExternalUrl,
+} from "@/lib/utils";
 
 describe("cn utility", () => {
   it("returns empty string with no inputs or only falsy inputs", () => {
@@ -53,5 +58,23 @@ describe("formatCompactNumber utility", () => {
     expect(formatCompactNumber(123)).toBe("123");
     expect(formatCompactNumber(9800)).toBe("9.8K");
     expect(formatCompactNumber(1500000)).toBe("1.5M");
+  });
+});
+
+describe("sanitizeExternalUrl utility", () => {
+  it("accepts http and https URLs and normalizes bare domains", () => {
+    expect(sanitizeExternalUrl("https://alice.dev")).toBe("https://alice.dev");
+    expect(sanitizeExternalUrl("http://example.com/path")).toBe(
+      "http://example.com/path"
+    );
+    expect(sanitizeExternalUrl("alice.dev")).toBe("https://alice.dev");
+  });
+
+  it("rejects empty values and dangerous schemes", () => {
+    expect(sanitizeExternalUrl("")).toBeNull();
+    expect(sanitizeExternalUrl(null)).toBeNull();
+    expect(sanitizeExternalUrl("javascript:alert(1)")).toBeNull();
+    expect(sanitizeExternalUrl("data:text/html,<script>alert(1)</script>")).toBeNull();
+    expect(sanitizeExternalUrl("vbscript:msgbox(1)")).toBeNull();
   });
 });

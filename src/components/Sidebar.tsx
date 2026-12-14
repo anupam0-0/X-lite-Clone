@@ -4,6 +4,7 @@ import { Button } from "./ui/button";
 import { SignInButton, SignUpButton } from "@clerk/nextjs";
 import { getUserById } from "@/actions/user.action";
 import { Avatar, AvatarImage } from "./ui/avatar";
+import { sanitizeExternalUrl } from "@/lib/utils";
 import { LinkIcon, MapPinIcon } from "lucide-react";
 
 async function Sidebar() {
@@ -13,11 +14,7 @@ async function Sidebar() {
   const user = await getUserById(authUser.id);
   if (!user) return null;
 
-  const websiteHref = user.website
-    ? user.website.startsWith("http")
-      ? user.website
-      : `https://${user.website}`
-    : null;
+  const websiteHref = sanitizeExternalUrl(user.website);
 
   return (
     <div className="rounded-2xl bg-card/70 p-4">
