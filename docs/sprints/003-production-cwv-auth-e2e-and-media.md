@@ -13,7 +13,7 @@ Close out carried-over testing, authenticated Edge profiling, and full productio
 
 - **From Sprint 001 (Image Uploads & Storage)**
   - **Upload & cleanup tests**
-    - Add focused `bun test` coverage for [src/app/api/upload](file:///c:/Users/Anupam/Desktop/preD/project/x-clone/src/app/api/upload) authorization (reject unauthenticated, invalid MIME type, oversized files).
+    - [x] Add focused `bun test` coverage for [src/app/api/upload/presign](file:///c:/Users/Anupam/Desktop/preD/project/x-clone/src/app/api/upload/presign/route.ts) authorization (reject unauthenticated, malformed JSON, invalid MIME type, oversized files, and masked 500 errors).
     - Test `deleteImageByUrl` ownership enforcement and error handling when deleting a post.
   - **Orphan media cleanup**
     - Define and implement cleanup for abandoned uploads (user uploads image, then cancels or post creation fails).
@@ -60,3 +60,18 @@ Close out carried-over testing, authenticated Edge profiling, and full productio
 
 - **1. Authenticated Edge Testing:** Deferred to a later E2E testing phase (Sprint 004).
 - **2. Production Build Environment:** Confirmed — install **Node.js 24** locally (for `next build` / `next start` verification while keeping `bun` for everything else).
+
+---
+
+## Completed in Sprint 003 (CI/CD & OWASP Top 10:2025 Security)
+
+- [x] **Automated CI/CD & PR workflow**
+  - Added [.github/workflows/ci.yml](file:///c:/Users/Anupam/Desktop/preD/project/x-clone/.github/workflows/ci.yml) (`eslint .`, `tsc --noEmit`, `bun test`, `bun audit`, `next build` on Node 24).
+  - Aligned Vercel production runtime to Node `24.x`, verified `CLERK_SECRET_KEY`, and confirmed live production at `https://x-lite-clone.vercel.app`.
+  - Added [.github/pull_request_template.md](file:///c:/Users/Anupam/Desktop/preD/project/x-clone/.github/pull_request_template.md) and [.github/dependabot.yml](file:///c:/Users/Anupam/Desktop/preD/project/x-clone/.github/dependabot.yml).
+- [x] **OWASP Top 10:2025 Security Hardening**
+  - **A01/A05 (Access Control, SSRF & XSS):** Added `sanitizeExternalUrl` (`http:`/`https:` only) for profile websites, bounded/validated `updateProfile` inputs, and restricted `next/image` `remotePatterns` to `https://` only.
+  - **A02 (Security Misconfiguration):** Added `Content-Security-Policy`, `Strict-Transport-Security`, `Permissions-Policy`, and `X-DNS-Prefetch-Control` headers in [next.config.ts](file:///c:/Users/Anupam/Desktop/preD/project/x-clone/next.config.ts).
+  - **A03 (Supply Chain):** Added `bun audit` to CI and weekly Dependabot updates.
+  - **A10 (Exceptional Conditions):** Hardened `/api/upload/presign` against malformed JSON (`400`) and internal error leakage (`500`).
+  - **Tests:** Added unit tests in `tests/unit/utils.test.ts`, `tests/unit/profile.action.test.ts`, and `tests/unit/upload-presign.route.test.ts`.
