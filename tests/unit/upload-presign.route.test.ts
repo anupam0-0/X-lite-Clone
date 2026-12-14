@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { mockAuth, resetUnitMocks } from "../helpers/mock-env";
 import { POST } from "@/app/api/upload/presign/route";
+import { resetRateLimiters } from "@/lib/rate-limit";
 
 describe("POST /api/upload/presign", () => {
   let prisma: ReturnType<typeof resetUnitMocks>;
 
   beforeEach(() => {
     prisma = resetUnitMocks();
+    resetRateLimiters();
   });
 
   it("returns 401 when unauthenticated", async () => {
@@ -120,5 +122,33 @@ describe("POST /api/upload/presign", () => {
         process.env.AWS_S3_BUCKET_NAME = prevBucket;
       }
     }
+  });
+
+  it("returns 429 with Retry-After when rate limit is exceeded", async () => {
+    mockAuth.mockResolvedValue({ userId: "clerk_1" });
+    prisma.user.findUnique.mockResolvedValue({ id: "db_1" });
+
+    for (let i = 0; i < 20; i++) {
+      const req = new Request("http://localhost/api/upload/presign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{bad",
+      });
+      await POST(req);
+    }
+
+    const blockedReq = new Request("http://localhost/api/upload/presign", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        filename: "photo.png",
+        contentType: "image/png",
+        sizeBytes: 1024,
+      }),
+    });
+
+    const res = await POST(blockedReq);
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBeTruthy();
   });
 });

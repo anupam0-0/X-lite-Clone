@@ -73,5 +73,7 @@ Close out carried-over testing, authenticated Edge profiling, and full productio
   - **A01/A05 (Access Control, SSRF & XSS):** Added `sanitizeExternalUrl` (`http:`/`https:` only) for profile websites, bounded/validated `updateProfile` inputs, and restricted `next/image` `remotePatterns` to `https://` only.
   - **A02 (Security Misconfiguration):** Added `Content-Security-Policy`, `Strict-Transport-Security`, `Permissions-Policy`, and `X-DNS-Prefetch-Control` headers in [next.config.ts](file:///c:/Users/Anupam/Desktop/preD/project/x-clone/next.config.ts).
   - **A03 (Supply Chain):** Added `bun audit` to CI and weekly Dependabot updates.
+  - **A06 (Insecure Design):** Added per-user sliding-window rate limiting (`src/lib/rate-limit.ts`, 20 req/min) on `/api/upload/presign` and server-side content/image bounds in `createPost` & `createComment`.
+  - **A09 (Security Logging):** Added structured JSON security event logging (`unauthorized_upload_presign`, `upload_presign_rate_limited`) in `/api/upload/presign`.
   - **A10 (Exceptional Conditions):** Hardened `/api/upload/presign` against malformed JSON (`400`) and internal error leakage (`500`).
-  - **Tests:** Added unit tests in `tests/unit/utils.test.ts`, `tests/unit/profile.action.test.ts`, and `tests/unit/upload-presign.route.test.ts`.
+  - **Tests:** Added unit tests in `tests/unit/utils.test.ts`, `tests/unit/profile.action.test.ts`, `tests/unit/post.action.test.ts`, and `tests/unit/upload-presign.route.test.ts`.

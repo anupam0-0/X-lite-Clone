@@ -1,12 +1,42 @@
 import { NextResponse } from "next/server";
 import { getDbUserId } from "@/actions/user.action";
 import { createPresignedUploadUrl } from "@/lib/s3";
+import { checkRateLimit } from "@/lib/rate-limit";
+
+const UPLOAD_RATE_LIMIT = 20;
+const UPLOAD_RATE_WINDOW_MS = 60_000;
 
 export async function POST(req: Request) {
   try {
     const userId = await getDbUserId();
     if (!userId) {
+      console.warn(
+        JSON.stringify({ event: "unauthorized_upload_presign", status: 401 })
+      );
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rate = checkRateLimit({
+      namespace: "upload-presign",
+      key: userId,
+      limit: UPLOAD_RATE_LIMIT,
+      windowMs: UPLOAD_RATE_WINDOW_MS,
+    });
+    if (!rate.allowed) {
+      console.warn(
+        JSON.stringify({
+          event: "upload_presign_rate_limited",
+          userId,
+          retryAfterSeconds: rate.retryAfterSeconds,
+        })
+      );
+      return NextResponse.json(
+        { error: "Too many upload requests. Please try again shortly." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(rate.retryAfterSeconds) },
+        }
+      );
     }
 
     let body: Record<string, unknown>;

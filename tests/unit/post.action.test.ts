@@ -55,6 +55,25 @@ describe("post.action unit tests", () => {
       const result = await createPost("Hello", "https://img.example.com/a.png");
       expect(result).toEqual({ success: false, error: "Failed to create post" });
     });
+
+    it("rejects empty posts, oversized content, and unsafe image URLs", async () => {
+      mockAuth.mockResolvedValue({ userId: "clerk_1" });
+      prisma.user.findUnique.mockResolvedValue({ id: "db_1" });
+
+      expect(await createPost("   ", "")).toEqual({
+        success: false,
+        error: "Post content or image is required",
+      });
+      expect(await createPost("x".repeat(2001), "")).toEqual({
+        success: false,
+        error: "Post content exceeds 2000 characters",
+      });
+      expect(await createPost("Hello", "javascript:alert(1)")).toEqual({
+        success: false,
+        error: "Invalid image URL",
+      });
+      expect(prisma.post.create).not.toHaveBeenCalled();
+    });
   });
 
   describe("getPosts", () => {
