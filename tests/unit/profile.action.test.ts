@@ -132,6 +132,38 @@ describe("profile.action unit tests", () => {
         error: "Failed to update profile",
       });
     });
+
+    it("strips unsafe website/image URLs and enforces max lengths", async () => {
+      mockAuth.mockResolvedValue({ userId: "clerk_1" });
+      prisma.user.update.mockResolvedValue({
+        id: "db_1",
+        clerkId: "clerk_1",
+        name: "A".repeat(100),
+        bio: "B".repeat(500),
+        location: "C".repeat(100),
+        website: "",
+        image: null,
+      } as any);
+
+      const formData = new FormData();
+      formData.set("name", "A".repeat(150));
+      formData.set("bio", "B".repeat(600));
+      formData.set("location", "C".repeat(150));
+      formData.set("website", "javascript:alert(1)");
+      formData.set("image", "http://insecure.example.com/avatar.png");
+
+      const result = await updateProfile(formData);
+      expect(result.success).toBe(true);
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { clerkId: "clerk_1" },
+        data: {
+          name: "A".repeat(100),
+          bio: "B".repeat(500),
+          location: "C".repeat(100),
+          website: "",
+        },
+      });
+    });
   });
 
   describe("isFollowing", () => {

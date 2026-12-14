@@ -6,14 +6,40 @@ import prisma from "@/lib/prisma";
 import { deleteImageByUrl, resolvePostImageUrls } from "@/lib/s3";
 import { POST_INCLUDE } from "@/lib/post-queries";
 
+const MAX_POST_LENGTH = 2000;
+const MAX_COMMENT_LENGTH = 1000;
+
 export async function createPost(content: string, image: string) {
   try {
     const userId = await getDbUserId();
     if (!userId) return { success: false, error: "User not found" };
+
+    const trimmedContent = typeof content === "string" ? content.trim() : "";
+    const trimmedImage = typeof image === "string" ? image.trim() : "";
+
+    if (!trimmedContent && !trimmedImage) {
+      return { success: false, error: "Post content or image is required" };
+    }
+
+    if (trimmedContent.length > MAX_POST_LENGTH) {
+      return {
+        success: false,
+        error: `Post content exceeds ${MAX_POST_LENGTH} characters`,
+      };
+    }
+
+    if (
+      trimmedImage &&
+      !trimmedImage.startsWith("/") &&
+      !trimmedImage.startsWith("https://")
+    ) {
+      return { success: false, error: "Invalid image URL" };
+    }
+
     const post = await prisma.post.create({
       data: {
-        content,
-        image,
+        content: trimmedContent,
+        image: trimmedImage,
         authorId: userId,
       },
     });
@@ -141,6 +167,12 @@ export async function createComment(postId: string, content: string) {
     if (!userId) return;
     const trimmedContent = content?.trim();
     if (!trimmedContent) throw new Error("Content is required");
+    if (trimmedContent.length > MAX_COMMENT_LENGTH) {
+      return {
+        success: false,
+        error: `Comment exceeds ${MAX_COMMENT_LENGTH} characters`,
+      };
+    }
 
     const post = await prisma.post.findUnique({
       where: { id: postId },

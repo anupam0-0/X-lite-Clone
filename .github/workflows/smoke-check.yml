@@ -1,0 +1,50 @@
+name: Production Smoke Check
+
+on:
+  deployment_status:
+  workflow_dispatch:
+
+jobs:
+  smoke-check:
+    name: Verify Live Production Health
+    runs-on: ubuntu-latest
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deployment_status.state == 'success' &&
+       github.event.deployment.environment == 'Production')
+
+    steps:
+      - name: Check live routes return HTTP 200
+        run: |
+          set -euo pipefail
+          BASE_URL="https://x-lite-clone.vercel.app"
+
+          for path in "/" "/explore"; do
+            url="${BASE_URL}${path}"
+            ok=0
+            for attempt in 1 2 3 4 5; do
+              status=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 15 "$url" || echo "000")
+              echo "Attempt $attempt: GET $url -> HTTP $status"
+              if [ "$status" = "200" ]; then
+                ok=1
+                break
+              fi
+              sleep 5
+            done
+            if [ "$ok" -ne 1 ]; then
+              echo "ERROR: $url did not return HTTP 200"
+              exit 1
+            fi
+          done
+
+      - name: Verify security headers are present
+        run: |
+          set -euo pipefail
+          headers=$(curl -sSI --max-time 15 "https://x-lite-clone.vercel.app" | tr '[:upper:]' '[:lower:]')
+          for h in "content-security-policy:" "strict-transport-security:" "x-content-type-options:"; do
+            if ! echo "$headers" | grep -q "$h"; then
+              echo "ERROR: Missing expected security header: $h"
+              exit 1
+            fi
+          done
+          echo "All required security headers verified."
