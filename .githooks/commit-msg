@@ -1,0 +1,17 @@
+#!/usr/bin/env sh
+set -eu
+
+MSG_FILE="$1"
+FIRST_LINE="$(head -n 1 "$MSG_FILE" | tr -d '\r')"
+
+# Allow Git-generated merge/revert messages
+case "$FIRST_LINE" in
+  Merge\ *|Revert\ *) exit 0 ;;
+esac
+
+if ! printf '%s' "$FIRST_LINE" | grep -Eq '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|sec|revert)(\([a-zA-Z0-9._/-]+\))?: .{3,}'; then
+  echo "ERROR: Invalid commit message: '$FIRST_LINE'"
+  echo "Expected Conventional Commit format: <type>(<optional-scope>): <description>"
+  echo "Allowed types: feat, fix, docs, style, refactor, perf, test, build, ci, chore, sec, revert"
+  exit 1
+fi
