@@ -6,18 +6,38 @@ on:
 
 jobs:
   smoke-check:
-    name: Verify Live Production Health
+    name: Verify Live Deployment Health
     runs-on: ubuntu-latest
     if: >
       github.event_name == 'workflow_dispatch' ||
       (github.event.deployment_status.state == 'success' &&
-       github.event.deployment.environment == 'Production')
+       (github.event.deployment.environment == 'Production' ||
+        github.event.deployment.environment == 'Preview'))
 
     steps:
+      - name: Resolve target URL
+        id: target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DEPLOY_ENV: ${{ github.event.deployment.environment }}
+          TARGET_URL: ${{ github.event.deployment_status.target_url }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$DEPLOY_ENV" = "Production" ]; then
+            echo "url=https://x-lite-clone.vercel.app" >> "$GITHUB_OUTPUT"
+          else
+            echo "url=${TARGET_URL%/}" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Check live routes return HTTP 200
+        env:
+          BASE_URL: ${{ steps.target.outputs.url }}
         run: |
           set -euo pipefail
-          BASE_URL="https://x-lite-clone.vercel.app"
+          if [ -z "$BASE_URL" ]; then
+            echo "ERROR: Could not resolve deployment target URL"
+            exit 1
+          fi
+          echo "Smoke checking: $BASE_URL"
 
           for path in "/" "/explore"; do
             url="${BASE_URL}${path}"
@@ -38,9 +58,11 @@ jobs:
           done
 
       - name: Verify security headers are present
+        env:
+          BASE_URL: ${{ steps.target.outputs.url }}
         run: |
           set -euo pipefail
-          headers=$(curl -sSI --max-time 15 "https://x-lite-clone.vercel.app" | tr '[:upper:]' '[:lower:]')
+          headers=$(curl -sSI --max-time 15 "$BASE_URL" | tr '[:upper:]' '[:lower:]')
           for h in "content-security-policy:" "strict-transport-security:" "x-content-type-options:"; do
             if ! echo "$headers" | grep -q "$h"; then
               echo "ERROR: Missing expected security header: $h"
