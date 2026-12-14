@@ -307,16 +307,16 @@ describe("post.action unit tests", () => {
     it("creates and removes bookmarks", async () => {
       mockAuth.mockResolvedValue({ userId: "clerk_1" });
       prisma.user.findUnique.mockResolvedValue({ id: "db_1" });
-      prisma.bookmark.findUnique.mockResolvedValueOnce(null);
+      prisma.bookmark.deleteMany.mockResolvedValueOnce({ count: 0 });
 
       const saved = await toggleBookmark("p1");
       expect(saved).toEqual({ success: true, bookmarked: true });
       expect(prisma.bookmark.create).toHaveBeenCalledTimes(1);
 
-      prisma.bookmark.findUnique.mockResolvedValueOnce({ id: "b1" });
+      prisma.bookmark.deleteMany.mockResolvedValueOnce({ count: 1 });
       const removed = await toggleBookmark("p1");
       expect(removed).toEqual({ success: true, bookmarked: false });
-      expect(prisma.bookmark.delete).toHaveBeenCalledTimes(1);
+      expect(prisma.bookmark.deleteMany).toHaveBeenCalledTimes(2);
     });
   });
 

@@ -42,6 +42,7 @@ describe("notification.action unit tests", () => {
           },
         },
         orderBy: { createdAt: "desc" },
+        take: 50,
       });
     });
 

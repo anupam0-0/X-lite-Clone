@@ -79,6 +79,7 @@ export function createDefaultPrismaUnitMock() {
       findUnique: mock(async (..._args: any[]): Promise<any> => null),
       create: mock(async (args: any): Promise<any> => ({ id: "bookmark_1", ...args.data })),
       delete: mock(async (..._args: any[]): Promise<any> => ({ id: "bookmark_1" })),
+      deleteMany: mock(async (..._args: any[]): Promise<any> => ({ count: 0 })),
     },
     follows: {
       findUnique: mock(async (..._args: any[]): Promise<any> => null),
