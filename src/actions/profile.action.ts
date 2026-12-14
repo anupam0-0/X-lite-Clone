@@ -51,6 +51,7 @@ export async function getUserPosts(userId: string) {
       orderBy: {
         createdAt: "desc",
       },
+      take: 50,
     });
 
     return await resolvePostImageUrls(posts);
@@ -74,6 +75,7 @@ export async function getUserLikedPosts(userId: string) {
       orderBy: {
         createdAt: "desc",
       },
+      take: 50,
     });
 
     return await resolvePostImageUrls(likedPosts);
@@ -97,6 +99,7 @@ export async function getUserBookmarkedPosts(userId: string) {
       orderBy: {
         createdAt: "desc",
       },
+      take: 50,
     });
 
     return await resolvePostImageUrls(bookmarkedPosts);
@@ -165,6 +168,7 @@ export async function isFollowing(userId: string) {
           followingId: userId,
         },
       },
+      select: { followerId: true },
     });
 
     //  !!{} => true, !!null => false

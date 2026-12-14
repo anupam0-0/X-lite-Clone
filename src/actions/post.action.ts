@@ -33,6 +33,7 @@ export async function getPosts() {
         createdAt: "desc",
       },
       include: POST_INCLUDE,
+      take: 30,
     });
     return await resolvePostImageUrls(posts);
   } catch (error) {
@@ -261,19 +262,20 @@ export async function toggleRepost(postId: string) {
     const userId = await getDbUserId();
     if (!userId) return;
 
-    const existingRepost = await prisma.repost.findUnique({
-      where: {
-        userId_postId: {
-          userId,
-          postId,
+    const [existingRepost, post] = await Promise.all([
+      prisma.repost.findUnique({
+        where: {
+          userId_postId: {
+            userId,
+            postId,
+          },
         },
-      },
-    });
-
-    const post = await prisma.post.findUnique({
-      where: { id: postId },
-      select: { authorId: true },
-    });
+      }),
+      prisma.post.findUnique({
+        where: { id: postId },
+        select: { authorId: true },
+      }),
+    ]);
 
     if (!post) throw new Error("Post not found");
 
@@ -322,24 +324,14 @@ export async function toggleBookmark(postId: string) {
     const userId = await getDbUserId();
     if (!userId) return { success: false, error: "Unauthorized" };
 
-    const existingBookmark = await prisma.bookmark.findUnique({
+    const deleted = await prisma.bookmark.deleteMany({
       where: {
-        userId_postId: {
-          userId,
-          postId,
-        },
+        userId,
+        postId,
       },
     });
 
-    if (existingBookmark) {
-      await prisma.bookmark.delete({
-        where: {
-          userId_postId: {
-            userId,
-            postId,
-          },
-        },
-      });
+    if (deleted.count > 0) {
       revalidatePath("/");
       return { success: true, bookmarked: false };
     }

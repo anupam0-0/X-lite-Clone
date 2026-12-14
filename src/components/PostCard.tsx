@@ -448,26 +448,23 @@ const PostCard = memo(function PostCard({
 
           {post.image && feedImageUrl && (
             <>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!imgError) setIsImageOpen(true);
-                }}
-                className={cn(
-                  "mt-2.5 relative w-full aspect-[4/3] flex items-center justify-center rounded-2xl overflow-hidden bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  imgError ? "cursor-default" : "cursor-zoom-in"
-                )}
-                aria-label="Zoom post image"
-              >
-                {!priority && !imgLoaded && !imgError && (
-                  <Skeleton className="w-full h-full rounded-none" />
-                )}
-                {imgError ? (
+              {imgError ? (
+                <div className="mt-2.5 relative w-full aspect-[4/3] flex items-center justify-center rounded-2xl overflow-hidden bg-muted/40">
                   <div className="flex flex-col items-center justify-center gap-1.5 py-10 px-4 text-xs text-muted-foreground">
                     <ImageOffIcon className="h-5 w-5 opacity-60" />
                     <span>Image unavailable</span>
                   </div>
-                ) : (
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsImageOpen(true)}
+                  className="mt-2.5 relative w-full aspect-[4/3] flex items-center justify-center rounded-2xl overflow-hidden bg-muted/40 cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-label="Zoom post image"
+                >
+                  {!priority && !imgLoaded && (
+                    <Skeleton className="w-full h-full rounded-none" />
+                  )}
                   <Image
                     ref={thumbRef}
                     src={feedImageUrl}
@@ -486,8 +483,8 @@ const PostCard = memo(function PostCard({
                         : "opacity-0"
                     )}
                   />
-                )}
-              </button>
+                </button>
+              )}
 
               {isImageOpen && (
                 <ImageLightbox
@@ -512,7 +509,6 @@ const PostCard = memo(function PostCard({
                   setIsDetailOpen(true);
                 }
               }}
-              aria-label={`Reply (${formatCompactNumber(comments.length)})`}
               title="Reply"
               className={cn(
                 "group flex items-center gap-0.5 text-xs transition-colors duration-150",
@@ -521,6 +517,7 @@ const PostCard = memo(function PostCard({
                   : "hover:text-sky-500"
               )}
             >
+              <span className="sr-only">Reply </span>
               <span
                 className={cn(
                   "flex h-8 w-8 items-center justify-center rounded-full transition-colors duration-150 group-active:scale-95",
@@ -529,7 +526,7 @@ const PostCard = memo(function PostCard({
                     : "group-hover:bg-sky-500/10"
                 )}
               >
-                <MessageCircleIcon className="h-4 w-4" />
+                <MessageCircleIcon className="h-4 w-4" aria-hidden="true" />
               </span>
               <span className="tabular-nums">
                 {formatCompactNumber(comments.length)}
@@ -541,13 +538,15 @@ const PostCard = memo(function PostCard({
               <button
                 type="button"
                 onClick={handleRepost}
-                aria-label={`${hasReposted ? "Undo repost" : "Repost"} (${formatCompactNumber(optimisticReposts)})`}
                 title="Repost"
                 className={cn(
                   "group flex items-center gap-0.5 text-xs transition-colors duration-150",
                   hasReposted ? "text-emerald-500" : "hover:text-emerald-500"
                 )}
               >
+                <span className="sr-only">
+                  {hasReposted ? "Undo repost" : "Repost"}{" "}
+                </span>
                 <span
                   className={cn(
                     "flex h-8 w-8 items-center justify-center rounded-full transition-colors duration-150 group-active:scale-95",
@@ -556,7 +555,7 @@ const PostCard = memo(function PostCard({
                       : "group-hover:bg-emerald-500/10"
                   )}
                 >
-                  <Repeat2Icon className="h-4 w-4" />
+                  <Repeat2Icon className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <span className="tabular-nums">
                   {formatCompactNumber(optimisticReposts)}
@@ -566,12 +565,12 @@ const PostCard = memo(function PostCard({
               <SignInButton mode="modal">
                 <button
                   type="button"
-                  aria-label={`Sign in to repost (${formatCompactNumber(optimisticReposts)})`}
                   title="Repost"
                   className="group flex items-center gap-0.5 text-xs transition-colors duration-150 hover:text-emerald-500"
                 >
+                  <span className="sr-only">Sign in to repost </span>
                   <span className="flex h-8 w-8 items-center justify-center rounded-full transition-colors duration-150 group-hover:bg-emerald-500/10 group-active:scale-95">
-                    <Repeat2Icon className="h-4 w-4" />
+                    <Repeat2Icon className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <span className="tabular-nums">
                     {formatCompactNumber(optimisticReposts)}
@@ -585,13 +584,15 @@ const PostCard = memo(function PostCard({
               <button
                 type="button"
                 onClick={handleLike}
-                aria-label={`${hasLiked ? "Unlike post" : "Like post"} (${formatCompactNumber(optimisticLikes)})`}
                 title="Like"
                 className={cn(
                   "group flex items-center gap-0.5 text-xs transition-colors duration-150",
                   hasLiked ? "text-rose-500" : "hover:text-rose-500"
                 )}
               >
+                <span className="sr-only">
+                  {hasLiked ? "Unlike post" : "Like post"}{" "}
+                </span>
                 <span
                   className={cn(
                     "flex h-8 w-8 items-center justify-center rounded-full transition-colors duration-150 group-active:scale-95",
@@ -599,6 +600,7 @@ const PostCard = memo(function PostCard({
                   )}
                 >
                   <HeartIcon
+                    aria-hidden="true"
                     className={cn(
                       "h-4 w-4 transition-transform duration-150 ease-[var(--ease-out)]",
                       hasLiked ? "fill-current scale-110" : "scale-100"
@@ -613,12 +615,12 @@ const PostCard = memo(function PostCard({
               <SignInButton mode="modal">
                 <button
                   type="button"
-                  aria-label={`Sign in to like post (${formatCompactNumber(optimisticLikes)})`}
                   title="Like"
                   className="group flex items-center gap-0.5 text-xs transition-colors duration-150 hover:text-rose-500"
                 >
+                  <span className="sr-only">Sign in to like post </span>
                   <span className="flex h-8 w-8 items-center justify-center rounded-full transition-colors duration-150 group-hover:bg-rose-500/10 group-active:scale-95">
-                    <HeartIcon className="h-4 w-4" />
+                    <HeartIcon className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <span className="tabular-nums">
                     {formatCompactNumber(optimisticLikes)}

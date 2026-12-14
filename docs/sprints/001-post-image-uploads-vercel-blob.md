@@ -1,6 +1,6 @@
 # Sprint 001: Post Image Uploads with Vercel Blob
 
-**Status:** Planned  
+**Status:** Complete (deviated to Backblaze B2 S3; test & cleanup items shifted to Sprint 003)  
 **Type:** Product capability / media storage  
 **Decision:** [ADR-0002](../adr/0002-vercel-blob-for-post-images.md)
 
@@ -40,4 +40,11 @@ Multiple images, video, image editing/cropping, private media, transformations, 
 
 ## Outcome
 
-Not started. Fill this section with what shipped, actual verification results, deviations, and follow-up when the sprint is completed.
+- **Shipped (with provider deviation):**
+  - Implemented authenticated image uploads using **Backblaze B2 (S3-compatible)** via [src/app/api/upload](file:///c:/Users/Anupam/Desktop/preD/project/x-clone/src/app/api/upload) and [src/lib/s3.ts](file:///c:/Users/Anupam/Desktop/preD/project/x-clone/src/lib/s3.ts) (`@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`) instead of Vercel Blob.
+  - Added signed read URL resolution (`resolveImageReadUrl`, `resolvePostImageUrls`) and S3 object deletion on post delete (`deleteImageByUrl` in [post.action.ts](file:///c:/Users/Anupam/Desktop/preD/project/x-clone/src/actions/post.action.ts)).
+  - Verified live rendering of Backblaze B2 images in `PostCard` via Edge DevTools (`complete: true`, `naturalWidth > 0`, HTTP `200`).
+- **Shifted to [Sprint 003](003-production-cwv-auth-e2e-and-media.md) (Incomplete):**
+  - Focused automated tests for upload authorization and S3 object deletion/ownership checks.
+  - Orphan cleanup handling for abandoned uploads and upload-success followed by post-creation failure.
+  - Superseding [ADR-0002](../adr/0002-vercel-blob-for-post-images.md) to document the Backblaze B2 S3 decision.
