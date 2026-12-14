@@ -1,4 +1,5 @@
 import { mock } from "bun:test";
+import { resetRateLimiters } from "@/lib/rate-limit";
 
 export type MockAuthResult = { userId: string | null };
 
@@ -109,6 +110,7 @@ export function resetUnitMocks() {
   mockCurrentUser.mockReset();
   mockCurrentUser.mockImplementation(async () => null);
   mockRevalidatePath.mockReset();
+  resetRateLimiters();
   const fresh = createDefaultPrismaUnitMock();
   setPrismaMock(fresh);
   return fresh;
