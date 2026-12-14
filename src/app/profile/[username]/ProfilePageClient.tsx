@@ -22,6 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { SignInButton, useUser } from "@clerk/nextjs";
 import { format } from "date-fns";
+import { sanitizeExternalUrl } from "@/lib/utils";
 import {
   BookmarkIcon,
   CalendarIcon,
@@ -178,11 +179,7 @@ function ProfilePageClient({
       user.username;
 
   const formattedDate = format(new Date(user.createdAt), "MMMM yyyy");
-  const websiteHref = user.website
-    ? user.website.startsWith("http")
-      ? user.website
-      : `https://${user.website}`
-    : null;
+  const websiteHref = sanitizeExternalUrl(user.website);
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">

@@ -50,3 +50,34 @@ export function getFeedImageUrl(url: string, width = 640): string {
   }
   return url;
 }
+
+/**
+ * Validates and normalizes an external website URL, allowing only http(s) schemes.
+ * Returns null for empty or unsafe URLs (e.g. javascript:, data:, vbscript:).
+ */
+export function sanitizeExternalUrl(raw?: string | null): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+
+  const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed);
+  const candidate = hasScheme ? trimmed : `https://${trimmed}`;
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return null;
+    }
+    const normalized = parsed.toString();
+    if (
+      parsed.pathname === "/" &&
+      !parsed.search &&
+      !parsed.hash &&
+      !candidate.endsWith("/")
+    ) {
+      return normalized.slice(0, -1);
+    }
+    return normalized;
+  } catch {
+    return null;
+  }
+}

@@ -1,18 +1,17 @@
 ## About the Project
 
-X-lite-Clone aims to replicate the functionalities of the X, formerly known as Twitter.
+X-lite-Clone is a full-stack X (formerly Twitter) clone built as a unified Next.js App Router application.
 
 **Live Demo:** https://x-lite-clone.vercel.app
 
-
 ### Built With
 
-- [Next.js](https://nextjs.org/)
-- [Clerk](https://clerk.dev/)
-- [Prisma](https://www.prisma.io/)
-- [Neon](https://neon.tech/)
-- [TypeScript](https://www.typescriptlang.org/)
-- [PostgreSQL](https://www.postgresql.org/)
+- [Next.js 16](https://nextjs.org/) (App Router, Turbopack)
+- [React 19](https://react.dev/) & [TypeScript](https://www.typescriptlang.org/)
+- [Clerk](https://clerk.com/) (Authentication)
+- [Prisma 7](https://www.prisma.io/) & [PostgreSQL](https://www.postgresql.org/) ([Neon](https://neon.tech/))
+- [Backblaze B2](https://www.backblaze.com/cloud-storage) (S3-compatible media storage via `@aws-sdk/client-s3`)
+- [Tailwind CSS 4](https://tailwindcss.com/) & [Radix UI](https://www.radix-ui.com/)
 
 ## Getting Started
 
@@ -20,83 +19,86 @@ Follow these steps to set up and run the project locally.
 
 ### Prerequisites
 
-- Node.js 20.9 or higher (required by Next.js 16)
-- npm or yarn package manager
-- PostgreSQL database
+- [Bun](https://bun.sh/) (package manager, dev server, and test runner)
+- [Node.js 24.x](https://nodejs.org/) (required for `next build` / `next start`)
+- PostgreSQL database (e.g. Neon)
+- Clerk application & Backblaze B2 (or S3-compatible) bucket
 
 ### Installation
 
 1. **Clone the repository:**
 
    ```bash
-   git clone https://github.com/Anupam0-0/X-lite-Clone.git
+   git clone https://github.com/anupam0-0/X-lite-Clone.git
    cd X-lite-Clone
    ```
 
-2. **Install dependencies:**
-
-   Using npm:
+2. **Enable repository Git hooks:**
 
    ```bash
-   npm install
+   git config core.hooksPath .githooks
    ```
 
-   Or using yarn:
+3. **Install dependencies:**
 
    ```bash
-   yarn install
+   bun install
    ```
 
-3. **Set up environment variables:**
+4. **Set up environment variables:**
 
-   Create a `.env` file in the root directory and add the following variables:
+   Create a `.env` file in the root directory:
 
    ```env
    DATABASE_URL=your_postgresql_database_url
-   CLERK_API_KEY=your_clerk_api_key
-   NEXT_PUBLIC_CLERK_FRONTEND_API=your_clerk_frontend_api
+
+   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=your_clerk_publishable_key
+   CLERK_SECRET_KEY=your_clerk_secret_key
+
+   AWS_REGION=your_s3_or_b2_region
+   AWS_S3_BUCKET_NAME=your_bucket_name
+   AWS_ACCESS_KEY_ID=your_access_key_id
+   AWS_SECRET_ACCESS_KEY=your_secret_access_key
+   AWS_S3_ENDPOINT=https://s3.your-region.backblazeb2.com
+   AWS_S3_PUBLIC_URL=https://your-public-bucket-url
    ```
 
-   Replace `your_postgresql_database_url`, `your_clerk_api_key`, and `your_clerk_frontend_api` with your actual credentials.
-
-4. **Initialize the database:**
-
-   Run the following command to apply database migrations:
+5. **Sync the database schema:**
 
    ```bash
-   npx prisma migrate dev
+   bunx prisma db push
    ```
 
-### Running the Application
+### Running & Testing
 
-1. **Start the development server:**
+- **Start the development server:**
 
-   Using npm:
+  ```bash
+  bun run dev
+  ```
 
-   ```bash
-   npm run dev
-   ```
+  Open http://localhost:3000 in your browser.
 
-   Or using yarn:
+- **Run typecheck, lint, and tests:**
 
-   ```bash
-   yarn dev
-   ```
+  ```bash
+  bunx tsc --noEmit
+  bun run lint
+  bun test
+  ```
 
-2. **Access the application:**
+- **Production build & server (uses Node.js 24+):**
 
-   Open your browser and navigate to `http://localhost:3000`.
-
+  ```bash
+  bun run build
+  bun run start
+  ```
 
 ## Contributing
 
-Contributions are welcome! Please follow these steps:
-
-1. Fork the repository.
-2. Create a new branch (`git checkout -b feature/YourFeature`).
-3. Commit your changes (`git commit -m 'Add some feature'`).
-4. Push to the branch (`git push origin feature/YourFeature`).
-5. Open a pull request.
+1. Create a feature branch (`git switch -b feat/your-feature`).
+2. Write [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `test:`, `chore:`, `sec:`, `perf:`).
+3. Push your branch (`git push -u origin feat/your-feature`) and open a Pull Request using [pull_request_template.md](.github/pull_request_template.md) — direct pushes to `main` are blocked by `.githooks/pre-push` and GitHub branch rulesets.
 
 ## License
 

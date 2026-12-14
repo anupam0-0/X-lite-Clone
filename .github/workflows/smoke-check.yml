@@ -1,0 +1,93 @@
+name: Production Smoke Check
+
+on:
+  deployment_status:
+  workflow_dispatch:
+
+jobs:
+  smoke-check:
+    name: Verify Live Deployment Health
+    runs-on: ubuntu-latest
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deployment_status.state == 'success' &&
+       (github.event.deployment.environment == 'Production' ||
+        github.event.deployment.environment == 'Preview'))
+
+    steps:
+      - name: Resolve target URL
+        id: target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DEPLOY_ENV: ${{ github.event.deployment.environment }}
+          TARGET_URL: ${{ github.event.deployment_status.target_url }}
+          BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$DEPLOY_ENV" = "Production" ]; then
+            echo "url=https://x-lite-clone.vercel.app" >> "$GITHUB_OUTPUT"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$BYPASS_SECRET" ]; then
+            echo "Preview smoke check skipped: add VERCEL_AUTOMATION_BYPASS_SECRET to GitHub Actions secrets to bypass Vercel Deployment Protection."
+            echo "url=" >> "$GITHUB_OUTPUT"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "url=${TARGET_URL%/}" >> "$GITHUB_OUTPUT"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check live routes return HTTP 200
+        if: steps.target.outputs.skip != 'true'
+        env:
+          BASE_URL: ${{ steps.target.outputs.url }}
+          BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BASE_URL" ]; then
+            echo "ERROR: Could not resolve deployment target URL"
+            exit 1
+          fi
+          echo "Smoke checking: $BASE_URL"
+
+          auth_header=()
+          if [ -n "$BYPASS_SECRET" ]; then
+            auth_header=(-H "x-vercel-protection-bypass: $BYPASS_SECRET")
+          fi
+
+          for path in "/" "/explore"; do
+            url="${BASE_URL}${path}"
+            ok=0
+            for attempt in 1 2 3 4 5; do
+              status=$(curl -sS "${auth_header[@]}" -o /dev/null -w "%{http_code}" --max-time 15 "$url" || echo "000")
+              echo "Attempt $attempt: GET $url -> HTTP $status"
+              if [ "$status" = "200" ]; then
+                ok=1
+                break
+              fi
+              sleep 5
+            done
+            if [ "$ok" -ne 1 ]; then
+              echo "ERROR: $url did not return HTTP 200"
+              exit 1
+            fi
+          done
+
+      - name: Verify security headers are present
+        if: steps.target.outputs.skip != 'true'
+        env:
+          BASE_URL: ${{ steps.target.outputs.url }}
+          BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          set -euo pipefail
+          auth_header=()
+          if [ -n "$BYPASS_SECRET" ]; then
+            auth_header=(-H "x-vercel-protection-bypass: $BYPASS_SECRET")
+          fi
+
+          headers=$(curl -sSI "${auth_header[@]}" --max-time 15 "$BASE_URL" | tr '[:upper:]' '[:lower:]')
+          for h in "content-security-policy:" "strict-transport-security:" "x-content-type-options:"; do
+            if ! echo "$headers" | grep -q "$h"; then
+              echo "ERROR: Missing expected security header: $h"
+              exit 1
+            fi
+          done
+          echo "All required security headers verified."

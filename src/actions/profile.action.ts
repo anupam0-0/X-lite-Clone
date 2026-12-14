@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { getDbUserId } from "./user.action";
 import { resolveImageReadUrl, resolvePostImageUrls } from "@/lib/s3";
 import { POST_INCLUDE } from "@/lib/post-queries";
+import { sanitizeExternalUrl } from "@/lib/utils";
 
 export async function getProfileByUsername(username: string) {
   try {
@@ -114,11 +115,21 @@ export async function updateProfile(formData: FormData) {
     const { userId: clerkId } = await auth();
     if (!clerkId) throw new Error("Unauthorized");
 
-    const name = formData.get("name") as string;
-    const bio = formData.get("bio") as string;
-    const location = formData.get("location") as string;
-    const website = formData.get("website") as string;
+    const rawName = formData.get("name");
+    const rawBio = formData.get("bio");
+    const rawLocation = formData.get("location");
+    const rawWebsite = formData.get("website");
     const image = formData.get("image");
+
+    const name = typeof rawName === "string" ? rawName.trim().slice(0, 100) : "";
+    const bio = typeof rawBio === "string" ? rawBio.trim().slice(0, 500) : "";
+    const location =
+      typeof rawLocation === "string" ? rawLocation.trim().slice(0, 100) : "";
+    const websiteTrimmed =
+      typeof rawWebsite === "string" ? rawWebsite.trim().slice(0, 200) : "";
+    const website = websiteTrimmed
+      ? sanitizeExternalUrl(websiteTrimmed) ?? ""
+      : "";
 
     const data: {
       name: string;
@@ -134,7 +145,12 @@ export async function updateProfile(formData: FormData) {
     };
 
     if (typeof image === "string" && image.trim()) {
-      data.image = image.trim();
+      const trimmedImage = image.trim();
+      const isSafeImage =
+        trimmedImage.startsWith("/") || trimmedImage.startsWith("https://");
+      if (isSafeImage) {
+        data.image = trimmedImage;
+      }
     }
 
     const user = await prisma.user.update({

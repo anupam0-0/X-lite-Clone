@@ -172,6 +172,14 @@ Before adding a new layer, package, cache, queue, or service, be able to answer:
 
 If the answers are unclear, keep the solution smaller and revisit when evidence changes.
 
+## 18. Git workflow, commits, and branch safety
+
+- **No direct pushes or local merges to `main`:** All changes must be developed on a branch (`feat/...`, `fix/...`, `sec/...`, `perf/...`) and merged via a GitHub Pull Request after CI (`lint`, `tsc --noEmit`, `bun test`, `next build`) passes.
+- **PR template:** Fill out [pull_request_template.md](../.github/pull_request_template.md) for every PR.
+- **Conventional Commits:** Every commit must follow `<type>(<optional-scope>): <description>` (`feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `sec`, `revert`).
+- **Repository Git hooks:** Enable the tracked hooks with `git config core.hooksPath .githooks` (`.githooks/pre-push` blocks pushes to `main` and runs `tsc --noEmit` + `bun test`; `.githooks/commit-msg` validates commit messages).
+- **AI agent restriction:** AI agents must never merge into `main`, push to `main`, or force-push any branch unless the user explicitly names `main` and requests that exact operation.
+
 ## Official references
 
 - [Next.js App Router](https://nextjs.org/docs/app)

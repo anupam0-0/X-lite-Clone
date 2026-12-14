@@ -1,0 +1,28 @@
+#!/usr/bin/env sh
+set -eu
+
+# Block direct pushes to main unless explicitly overridden by a human
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ] && [ "${ALLOW_MAIN_PUSH:-0}" != "1" ]; then
+    echo "ERROR: Direct pushes to 'main' are blocked by .githooks/pre-push."
+    echo "Open a Pull Request from a feature branch instead."
+    echo "(Human emergency override: ALLOW_MAIN_PUSH=1 git push ...)"
+    exit 1
+  fi
+done
+
+# Locate bun / bunx
+if command -v bun >/dev/null 2>&1; then
+  BUN_BIN="bun"
+elif [ -x "$HOME/.bun/bin/bun" ]; then
+  BUN_BIN="$HOME/.bun/bin/bun"
+elif [ -x "$HOME/.bun/bin/bun.exe" ]; then
+  BUN_BIN="$HOME/.bun/bin/bun.exe"
+else
+  echo "ERROR: 'bun' not found in PATH or \$HOME/.bun/bin."
+  exit 1
+fi
+
+echo "Running pre-push checks: typecheck & tests..."
+"$BUN_BIN" x tsc --noEmit
+"$BUN_BIN" test
